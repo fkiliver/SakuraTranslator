@@ -41,6 +41,7 @@ jobs:
           Copy-Item SakuraTranslate/bin/Release/net3.5/SakuraTranslate.dll dist/Mono/
           Copy-Item SakuraTranslate/bin/IL2CPPRelease/net6.0/SakuraTranslate.dll dist/IL2CPP/
           Copy-Item -Recurse configurator dist/
+          Copy-Item -Recurse docs dist/
           Copy-Item README.md dist/
       - uses: actions/upload-artifact@v7
         with:
