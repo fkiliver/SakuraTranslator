@@ -27,7 +27,8 @@ namespace SakuraTranslate
             if (!Uri.TryCreate(_endpoint, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
                 uri.UserInfo.Length != 0)
-                throw new ArgumentException("Sakura: Endpoint must be an HTTP(S) URL without credentials.");
+                throw new ArgumentException("Sakura: Invalid [Sakura] Endpoint. Check the host and port. " +
+                    "Use a full HTTP(S) URL without credentials, e.g. http://127.0.0.1:8080/v1/chat/completions");
 
             _apiModel = Setting("ApiModel", "sukinishiro");
             if (_apiModel.Length == 0) _apiModel = "sukinishiro";

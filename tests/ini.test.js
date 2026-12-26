@@ -4,6 +4,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Ini = require('../configurator/ini.js');
 
+test('endpoint hints distinguish malformed ports, likely legacy routes and custom gateways', () => {
+  for (const candidate of ['http://localhost:8080:8080', 'http://localhost:8080v1/chat/completions', ''])
+    assert.throws(() => Ini.endpointHint(candidate), /端口/);
+  for (const candidate of ['file:///tmp/model', 'https://user:pass@example.test/v1/chat/completions'])
+    assert.throws(() => Ini.endpointHint(candidate), /HTTP/);
+  for (const path of ['', '/', '/v1', '/completion', '/v1/completions/'])
+    assert.match(Ini.endpointHint('http://localhost:8080' + path), /Chat Completions/);
+  for (const path of ['/v1/chat/completions', '/gateway/v1/chat/completions/?version=1', '/custom/translate'])
+    assert.equal(Ini.endpointHint('https://example.test:9443' + path), '');
+});
+
 test('read ignores comments and matches sections and keys case-insensitively', () => {
   const text = [
     '  [ SaKUrA ] ; endpoint settings',

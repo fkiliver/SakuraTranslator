@@ -93,6 +93,11 @@ void Replies()
     Success(endpoint, "テスト", "\"引号\"\\n\n第二行");
     var result = host.Run(endpoint, "猫", new Reply("""{"choices":[{"message":{"content":"小猫。"}}]}"""));
     Check(result.Output == "小猫", "Missing optional usage and finish_reason, or punctuation mismatch");
+    result = host.Run(endpoint, "猫", new Reply("""{"choices":[{"message":{"content":"猫咪"},"finish_reason":null}]}"""));
+    Check(result.Output == "猫咪" && result.Error == null, "Explicit null finish_reason should behave like a missing field");
+    var atLimit = new Reply("""{"choices":[{"message":{"content":"半"},"finish_reason":null}],"usage":{"completion_tokens":512}}""");
+    result = host.Run(endpoint, "犬", atLimit, Reply.Text("小狗"));
+    Check(result.Output == "小狗" && host.Requests.Length == 2, "Null finish_reason must not skip the token limit");
     result = host.Run(endpoint, "犬", Reply.Text("半", "length"), Reply.Text("小狗"));
     Check(result.Output == "小狗" && host.Requests.Length == 2, "Truncation retry");
     Check(host.Requests[1].Body.GetProperty("frequency_penalty").GetDouble() == 0.2, "Retry penalty");
@@ -101,7 +106,7 @@ void Replies()
     Check(result.Error != null && result.Output == null, "Persistently truncated response cached");
     foreach (var reply in new[] { new Reply("broken"), new Reply("{}"), new Reply("""{"choices":[]}"""),
         Reply.Text(" "), Reply.Text("<think>draft</think>你好"), Reply.Text("草稿</THINK>你好"),
-        Reply.Text("不可用", "content_filter"), new Reply("test-only", 401) })
+        Reply.Text("不可用", "content_filter"), Reply.Text("不可用", "null"), new Reply("test-only", 401) })
     {
         result = host.Run(endpoint, "猫", reply);
         Check(result.Error != null && !result.Error.Contains("test-only") && result.Output == null,
@@ -109,12 +114,29 @@ void Replies()
     }
 }
 
+void EndpointSettings()
+{
+    foreach (var endpoint in new[] { "http://127.0.0.1:8080:8080", "http://localhost:8080v1/chat/completions" })
+    {
+        try
+        {
+            new SakuraTranslateEndpoint().Initialize(new Settings(new() { ["Endpoint"] = endpoint }));
+            throw new Exception("Invalid port accepted");
+        }
+        catch (ArgumentException e) when (e.Message.Contains("Endpoint")) { }
+    }
+    new SakuraTranslateEndpoint().Initialize(new Settings(new() { ["Endpoint"] = "https://example.test:9443/custom/translate" }));
+}
+
 void TraditionalChinese()
 {
     if (!OperatingSystem.IsWindows()) return;
-    var endpoint = host.Create(new() { ["TraditionalChinese"] = "True" });
-    var result = host.Run(endpoint, "漢字", Reply.Text("汉字"));
-    Check(result.Output == "漢字", $"Windows Traditional Chinese conversion: expected 漢字, got {result.Output} (length {result.Output?.Length}), {result.Error}");
+    var endpoint = host.Create(new() { ["TraditionalChinese"] = "True", ["HistorySize"] = "1",
+        ["ModelName"] = "GalTransl", ["ModelVersion"] = "3.7" });
+    var result = host.Run(endpoint, "「漢字」", Reply.Text("「汉字」"));
+    Check(result.Output == "「漢字」", $"Windows Traditional Chinese conversion failed: {result.Error}");
+    Success(endpoint, "「次」", "「下一句」");
+    Check(host.Request.User.Contains("历史翻译：「汉字」"), "Output conversion changed the model's dialogue history");
 }
 
 void Timeout()
@@ -127,7 +149,7 @@ void Timeout()
 foreach (var (name, test) in new (string, Action)[] {
     (nameof(ModelAliases), ModelAliases), (nameof(GalTransl), GalTransl),
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
-    (nameof(TraditionalChinese), TraditionalChinese) })
+    (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings) })
 {
     test();
     Console.WriteLine($"PASS {name}");

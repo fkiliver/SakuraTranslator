@@ -46,12 +46,10 @@ function values() {
   const [ModelName, ModelVersion] = byId('profile').value.split(':');
   const sakura = {ModelName, ModelVersion};
   for (const el of fields) {
-    if (!el.validity.valid || (el.required && !el.value.trim())) throw Error('请检查 ' + el.id + ' 的值或范围。');
+    if (el.id !== 'Endpoint' && (!el.validity.valid || (el.required && !el.value.trim())))
+      throw Error('请检查 ' + el.id + ' 的值或范围。');
     sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
   }
-  const url = new URL(sakura.Endpoint);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !url.hostname)
-    throw Error('请使用不含账号密码的 HTTP(S) 模型地址。');
   const terms = Object.create(null);
   for (const row of document.querySelectorAll('.term')) {
     const [key, target, info] = [...row.querySelectorAll('input')].map(el => el.value);
@@ -72,6 +70,7 @@ function update() {
     (byId('loader').value === 'Config.ini' ? 'AutoTranslator\\Config.ini' : 'BepInEx\\config\\AutoTranslatorConfig.ini') + '。';
   try {
     const settings = values();
+    const warnings = [Ini.endpointHint(settings.Sakura.Endpoint)];
     output = Ini.merge(original,settings);
     snippet = Ini.merge('',settings);
     for (const line of snippet.split('\r\n')) {
@@ -83,7 +82,8 @@ function update() {
     }
     const s = settings.Sakura;
     const historyAllowed = +s.MaxConcurrency === 1 && (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
-    notice(+s.HistorySize && !historyAllowed ? '当前模板或并发数不支持历史，游戏内将自动关闭对白历史。' : '');
+    if (+s.HistorySize && !historyAllowed) warnings.push('当前模板或并发数不支持历史，游戏内将自动关闭对白历史。');
+    notice(warnings.filter(Boolean).join(' '));
     return true;
   } catch (error) {
     output = snippet = '';

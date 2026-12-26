@@ -60,6 +60,17 @@ const Ini = (() => {
     if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be', {fatal:true}).decode(bytes);
     return new TextDecoder('utf-8', {fatal:true}).decode(bytes);
   }
-  return { read, merge, decode };
+  function endpointHint(value) {
+    let url;
+    try { url = new URL(value); }
+    catch { throw Error('请检查模型地址的主机名和端口，例如 http://127.0.0.1:8080/v1/chat/completions'); }
+    if (!/^https?:\/\//i.test(value) || url.username || url.password || !url.hostname)
+      throw Error('请使用不含账号密码的 HTTP(S) 模型地址。');
+    // The server may expose Chat Completions at a custom route. Never rewrite it.
+    if (/^\/(?:v1\/?)?$|\/completions?\/?$/i.test(url.pathname) && !/\/chat\/completions\/?$/i.test(url.pathname))
+      return '请确认该地址支持 Chat Completions。常见路径为 /v1/chat/completions，插件不会自动补全路径。';
+    return '';
+  }
+  return { read, merge, decode, endpointHint };
 })();
 if (typeof module !== 'undefined') module.exports = Ini;

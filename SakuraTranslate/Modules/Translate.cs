@@ -25,7 +25,9 @@ namespace SakuraTranslate
             if (content.Value.IndexOf("<think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                 content.Value.IndexOf("</think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                 content.Value.IndexOf('\0') >= 0) return null;
-            var reason = choice["finish_reason"].Value;
+            // SimpleJSON exposes JSON null as the text "null". Keep actual strings distinct.
+            var reasonNode = choice["finish_reason"];
+            var reason = reasonNode == null || reasonNode.IsNull ? null : reasonNode.Value;
             if (!string.IsNullOrEmpty(reason) && reason != "stop" && reason != "eos" && reason != "length") return null;
             truncated = reason == "length" || (string.IsNullOrEmpty(reason) && root["usage"].IsObject &&
                 root["usage"]["completion_tokens"].AsInt >= budget);
