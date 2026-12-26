@@ -2,9 +2,9 @@
 
 在 Unity 游戏中边玩边翻译日文对白。XUnity.AutoTranslator 提取游戏文字，SakuraTranslator 匹配术语、调用模型，再把中文交回游戏显示。支持 Mono 和 IL2CPP。
 
-**[下载 v0.4.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.4.0/SakuraTranslator-0.4.0.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.4.0) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
+**[下载 v0.5.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.5.0/SakuraTranslator-0.5.0.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.5.0) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
 
-> **当前分支为 v0.5.0-preview.2**。上方 v0.4.0 是已发布的稳定版。要试用游戏文本保护、校对补丁、日志诊断、模型预设和 Responses，请使用当前分支的 [Actions 构建产物](https://github.com/fkiliver/SakuraTranslator/actions/workflows/dotnet.yml?query=branch%3Acodex%2Fgame-text-review)，或按下文自行构建。只体验界面可直接打开源码里的 [configurator/index.html](configurator/index.html)。
+**v0.5.0 新增** [专名锁定与剧情上文](#锁定人名与保留上文)、[离线校对与补丁合并](#从旧译文开始校对)、[日志诊断](#定位问题)和[共用模型预设](#模型协议与共用预设)。可直接双击解压目录里的 `configurator/index.html` 体验示例，无需启动游戏或模型。
 
 完整包内含两种 DLL 和离线配置助手。请另备 [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator/releases) 和模型服务。默认使用 Chat Completions。如果手上是 MTool 导出的 `ManualTransFile.json` 或 Translator++ 工程，请用 [RPGMaker 翻译工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator)。
 
@@ -27,6 +27,8 @@
 | ReiPatcher | `游戏名_Data/Managed/Translators/` | `AutoTranslator/Config.ini` |
 
 ### 从旧版升级
+
+从 v0.4.0 升级时，**先备份原配置、词表和译文缓存**。导入旧 INI 后，手动勾选「保护游戏文本」和「异常时重试一次」。需要剧情上文时再启用历史。回退到旧版前，请同时还原原来的 DLL、INI 和词表。
 
 - 先把旧版 Sakura DLL 移出 `Translators` 再放入新版。单独下载的 IL2CPP 文件名为 `SakuraTranslate_IL2CPP.dll`，完整包中同一份文件名为 `IL2CPP/SakuraTranslate.dll`。
 - **导入 INI 后重新核对模型**。新建配置默认使用 GalTransl v4 和 `galtransl`。导入的文件如果缺少模板或 `ApiModel`，助手会沿用旧默认值 Sakura 1.0 或 `sukinishiro`。切换模板后仍需手动核对模型 ID。
@@ -62,7 +64,7 @@
 
 只在上游明确支持 [Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses) 时切换。插件使用非流式请求并设置 `store=false`，只附带本地配置允许的上文，不发送温度、Top P 或频率惩罚。输出上限包含推理用量。未完成、拒绝、工具调用和混入思考标签的响应会被拦截。远程服务的实际数据处理规则请查阅提供方说明。
 
-在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台预览版](https://github.com/fkiliver/RPGMaker_LLM_Translator/tree/codex/game-text-review) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
+在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台 v0.6.0](https://github.com/fkiliver/RPGMaker_LLM_Translator/releases/tag/v0.6.0) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
 
 ## 手动配置
 
@@ -89,7 +91,7 @@ MaxTokensMode=Static
 StaticMaxTokens=512
 DynamicMaxTokensMultiplier=1.5
 DictMode=MatchOriginalText
-Dict={"想太":["想太","男主人公"],"ダイヤ":"戴亚"}
+Dict={"星乃":["星野","药师","lock"],"森の入口":["森林入口","地名"]}
 ProtectGameText=True
 FixDegeneration=True
 MaxConcurrency=1
@@ -138,7 +140,7 @@ Debug=False
 
 ## 构建与回归测试
 
-使用 .NET 10 SDK 和 Node.js 24，在仓库根目录运行以下命令。集成测试通过本机回环服务模拟模型，真实游戏中的字体、加载器与翻译质量仍需实机确认。
+在源码仓库根目录使用 .NET 10 SDK 和 Node.js 24 运行以下命令。编译基线为 XUnity 5.4.4。使用成品插件和离线助手无需安装这些开发工具。
 
 ```sh
 dotnet build SakuraTranslate.sln -c Release
@@ -146,18 +148,6 @@ dotnet build SakuraTranslate.sln -c IL2CPPRelease
 dotnet run --project tests/SakuraIntegration.csproj -c Release --property:PluginDir=../SakuraTranslate/bin/Release/net3.5 --property:XUnityDir=../Libraries/XUnity.AutoTranslator-Developer-5.4.4
 dotnet run --project tests/SakuraIntegration.csproj
 node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js
-```
-
-## 开发与验证
-
-使用 .NET 10 SDK、Node.js 24，从源码仓库根目录运行。保留 5.4.4 开发库作为编译基线，游戏端不需要安装 .NET 10 SDK 或 Node.js。
-
-```powershell
-dotnet build SakuraTranslate.sln -c Release
-dotnet build SakuraTranslate.sln -c IL2CPPRelease
-dotnet run --project tests/SakuraIntegration.csproj -c Release --property:PluginDir=../SakuraTranslate/bin/Release/net3.5 --property:XUnityDir=../Libraries/XUnity.AutoTranslator-Developer-5.4.4
-dotnet run --project tests/SakuraIntegration.csproj
-node --test tests/ini.test.js
 ```
 
 DLL 分别位于 `SakuraTranslate/bin/Release/net3.5/` 和 `SakuraTranslate/bin/IL2CPPRelease/net6.0/`。集成测试用 .NET 10 测试宿主和本机模拟 HTTP 服务加载产物。可以用 `--property:XUnityDir=绝对路径` 指向另一版本的对应 Developer 目录。测试不能替代真实游戏加载、字体显示与模型质量检查。
