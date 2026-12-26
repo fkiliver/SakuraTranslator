@@ -6,9 +6,8 @@ namespace SakuraTranslate
 {
     public partial class SakuraTranslateEndpoint : ITranslateEndpoint
     {
-        private string MakeGalTranslPromptV2_6(string originalText, double frequencyPenalty = 0)
+        private string MakeGalTranslPromptV2_6(string originalText, string dictStr, double frequencyPenalty)
         {
-            var dictStr = GetDictStr(originalText);
             return MakeRequestStr(new List<PromptMessage>
             {
                 new PromptMessage

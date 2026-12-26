@@ -1,0 +1,55 @@
+#modes{align-self:stretch;border:0;padding:0;gap:22px}
+#modes button{padding:0 5px;border-bottom-width:3px;font-size:14px}
+button:disabled{opacity:.48;cursor:default}
+#proof,#logs{padding-bottom:48px}
+.start{text-align:center;padding:48px 20px 54px;overflow-wrap:anywhere}
+.start h2{font-size:20px;margin-bottom:9px}
+.start .actions{justify-content:center;margin-top:22px}
+.start code{color:#a23d61}
+.round{display:grid;place-items:center;width:58px;height:58px;background:#ffeff2;border-radius:18px;color:var(--accent);margin:0 auto 20px}
+.round svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.toolHead,.pager{padding:20px 26px;gap:14px;flex-wrap:wrap}
+.toolHead p,.pager p,.privacy{font-size:13px;color:var(--muted)}
+.toolHead input,.toolHead select{width:auto;min-width:0;margin:0;font-size:14px;height:40px}
+.proofRow{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.12fr) 58px;align-items:center;gap:20px;padding:13px 26px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+.proofRow.labels{background:#faf6f8;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.proofRow span:first-child{color:var(--muted);font:13px Consolas,monospace}
+.proofRow span:nth-child(2){white-space:pre-wrap}
+.proofRow textarea{display:block;width:100%;font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:#fdfcfd;min-height:42px;resize:vertical;field-sizing:content}
+.proofRow button{font-size:13px;color:var(--accent);background:transparent;border:none;padding:6px}
+.proofRow button:disabled{color:var(--muted)}
+.checks{display:flex;gap:5px;flex-wrap:wrap}
+.checks small{padding:2px 7px;border-radius:5px;font-size:12px;margin-top:6px}
+.risk{background:#ffedf2;color:#9e214b}
+.hintTag{background:#fff2df;color:#805112}
+.ok{background:#e4f5ef;color:#207257}
+#evidence{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:0 26px 24px}
+#evidence div{padding:14px 20px;color:#726473;background:#fcf6f8;border-radius:12px;font-size:13px}
+#evidence b{display:block;font-size:19px;color:#913958;margin-top:3px}
+#findings article{padding:18px 26px;border-top:1px solid var(--line)}
+#findings h3{font-size:15px;margin:0}
+#findings small{color:var(--muted)}
+#findings .row{flex-wrap:wrap;gap:6px;margin-bottom:6px}
+#findings p{overflow-wrap:anywhere}
+.privacy{padding:18px 26px;border-top:1px solid var(--line)}
+@media(max-width:910px){
+  header .row{flex-wrap:wrap;padding-top:14px;gap:12px}
+  #modes{width:100%;order:3;justify-content:center;gap:28px}
+  #modes button{padding:8px 4px 14px}
+}
+@media(max-width:680px){
+  #modes{gap:8px;justify-content:space-around}
+  .start{padding:30px 18px}.start h2{font-size:18px}
+  .toolHead,.pager,#findings article,.privacy{padding:15px}
+  .toolHead .actions{width:100%}.toolHead input{flex:1}
+  .pager .actions{width:auto}
+  .proofRow.labels{display:none}
+  #cacheRows{border-top:1px solid var(--line)}
+  .proofRow{grid-template-columns:32px minmax(0,1fr) 42px;gap:10px;padding:12px}
+  .proofRow div:nth-child(3){grid-column:2/-1}
+  .proofRow button{grid-column:3;grid-row:1}
+  .proofRow span:first-child{overflow-wrap:anywhere}
+  #evidence{padding:0 15px 15px;gap:8px}
+  #evidence div{padding:11px 9px;font-size:12px}
+  #evidence b{font-size:15px}
+}

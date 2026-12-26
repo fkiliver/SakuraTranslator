@@ -17,7 +17,7 @@ function changeTab(tab) {
 }
 document.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => changeTab(btn.dataset.tab));
 
-function addTerm(source = '', target = '', info = '') {
+function addTerm(source = '', target = '', info = '', lock = '') {
   const row = document.createElement('div');
   row.className = 'term';
   for (const [name,value] of [['日文',source],['译文',target],['备注（选填）',info]]) {
@@ -27,6 +27,13 @@ function addTerm(source = '', target = '', info = '') {
     field.value = value;
     row.append(field);
   }
+  const label = document.createElement('label');
+  label.className = 'termLock';
+  const pin = document.createElement('input');
+  pin.type = 'checkbox';
+  pin.checked = lock === 'lock';
+  label.append(pin,'锁定');
+  row.append(label);
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.textContent = '×';
@@ -50,27 +57,36 @@ function values() {
       throw Error('请检查 ' + el.id + ' 的值或范围。');
     sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
   }
+  sakura.Dict = glossaryJson();
+  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+}
+
+// Proofreading and glossary export do not depend on endpoint or sampling settings.
+function glossaryJson() {
   const terms = Object.create(null);
   for (const row of document.querySelectorAll('.term')) {
-    const [key, target, info] = [...row.querySelectorAll('input')].map(el => el.value);
+    const [key, target, info] = [...row.querySelectorAll('input:not([type=checkbox])')].map(el => el.value);
     if (!(key || target || info)) continue;
     if (!(key.trim() && target.trim())) throw Error('请补全术语的原文和译文。');
     if (key in terms) throw Error('术语重复：' + key);
-    terms[key] = info ? [target, info] : target;
+    terms[key] = row.querySelector('[type=checkbox]').checked ? [target,info,'lock'] : info ? [target,info] : target;
+    GameSyntax.validate(key,terms[key]);
   }
-  sakura.Dict = Object.keys(terms).length ? JSON.stringify(terms) : '';
-  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+  return Object.keys(terms).length ? JSON.stringify(terms) : '';
 }
 
 function update() {
   const preview = byId('preview');
+  const responses = byId('ApiProtocol').value === 'Responses';
+  byId('protocolNote').hidden = !responses;
+  byId('TemperatureOverride').disabled = byId('TopPOverride').disabled = responses;
   preview.replaceChildren();
   byId('filename').textContent = fileName ? '已导入 · ' + fileName : '新建 · ' + byId('loader').value;
   byId('install').textContent = '关闭游戏后，将下载的文件放到游戏目录下的 ' +
     (byId('loader').value === 'Config.ini' ? 'AutoTranslator\\Config.ini' : 'BepInEx\\config\\AutoTranslatorConfig.ini') + '。';
   try {
     const settings = values();
-    const warnings = [Ini.endpointHint(settings.Sakura.Endpoint)];
+    const warnings = [Ini.endpointHint(settings.Sakura.Endpoint,settings.Sakura.ApiProtocol)];
     output = Ini.merge(original,settings);
     snippet = Ini.merge('',settings);
     for (const line of snippet.split('\r\n')) {
@@ -81,8 +97,8 @@ function update() {
       preview.append(value,'\n');
     }
     const s = settings.Sakura;
-    const historyAllowed = +s.MaxConcurrency === 1 && (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
-    if (+s.HistorySize && !historyAllowed) warnings.push('当前模板或并发数不支持历史，游戏内将自动关闭对白历史。');
+    const historyAllowed = (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
+    if (+s.HistorySize && !historyAllowed) warnings.push('当前模板不支持历史。可选 Sakura 2 或 GalTransl 3 / 4。');
     notice(warnings.filter(Boolean).join(' '));
     return true;
   } catch (error) {
@@ -98,13 +114,7 @@ function parseTerms(raw) {
   if (!dictionary || Array.isArray(dictionary) || typeof dictionary !== 'object') throw Error('Dict 应为 JSON 对象。');
   const count = [...raw.matchAll(/("(?:[^"\\]|\\.)*")\s*:?/g)].filter(hit => hit[0].endsWith(':')).length;
   if (count !== Object.keys(dictionary).length) throw Error('词表含重复词条或嵌套对象。');
-  return Object.entries(dictionary).map(([key, val]) => {
-    const parts = Array.isArray(val) ? val : [val];
-    if (parts.length < 1 || parts.length > 2 || !parts.every(v => typeof v === 'string' && !/[\r\n]/.test(v)) || /[\r\n]/.test(key))
-      throw Error('不支持的术语格式，请检查 Dict 字段。');
-    if (!key.trim() || !parts[0].trim()) throw Error('词条需要原文和译文。');
-    return [key, ...parts];
-  });
+  return Object.entries(dictionary).map(([key,val]) => [key,...GameSyntax.validate(key,val)]);
 }
 function load(text, name) {
   const sections = Ini.read(text);
@@ -113,6 +123,8 @@ function load(text, name) {
   const map = sections.get('sakura')?.entries;
   const get = (key, fallback = '') => map?.get(key.toLowerCase())?.value ?? fallback;
   const terms = parseTerms(get('Dict') || '{}');
+  const protocol = get('ApiProtocol','ChatCompletions');
+  if (!/^(ChatCompletions|Responses)$/i.test(protocol)) throw Error('不支持该 ApiProtocol，请检查接口协议。');
   const profile = byId('profile');
   const model = get('ModelName','Sakura') + ':' + get('ModelVersion','1.0').replace(/^v/i,'');
   byId('editor').reset();
@@ -126,10 +138,12 @@ function load(text, name) {
   }
   profile.value = option.value;
   for (const el of fields) {
-    const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' : el.id === 'FixDegeneration' ? 'False' : el.value);
+    const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' :
+      el.id === 'HistoryMode' ? 'Dialogue' : ['FixDegeneration','ProtectGameText'].includes(el.id) ? 'False' : el.value);
     if (el.type === 'checkbox') el.checked = val.toLowerCase() === 'true';
     else if (el.tagName === 'SELECT') el.value = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase())?.value || el.value;
     else if (el.id === 'ApiModel') el.value = val || 'sukinishiro';
+    else if (el.id === 'Endpoint' && !map?.has('endpoint')) el.value = Ini.switchProtocol(val,protocol);
     else el.value = el.type === 'number' ? val.replace(',','.') : val;
   }
   byId('rows').replaceChildren();
@@ -169,7 +183,8 @@ byId('termFile').onchange = async event => {
   finally { event.target.value = ''; }
 };
 byId('writeTerms').onclick = () => {
-  if (update()) download('glossary.json',values().Sakura.Dict || '{}');
+  try { download('glossary.json',glossaryJson() || '{}'); }
+  catch (error) { notice(error.message); }
 };
 byId('save').onclick = () => {
   if (!update()) return;
@@ -181,6 +196,29 @@ byId('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(snippet); notice('已复制预览中的配置片段。'); }
   catch { notice('浏览器未开放剪贴板权限，请在预览中手动复制。'); }
 };
+byId('ApiProtocol').onchange = () => {
+  const url = byId('Endpoint');
+  url.value = Ini.switchProtocol(url.value,byId('ApiProtocol').value);
+  update();
+};
+ModelProfile.attach({
+  read: () => ({
+    endpoint:byId('Endpoint').value.trim(), model:byId('ApiModel').value.trim(),
+    profile:byId('profile').value.toLowerCase(),
+    protocol:byId('ApiProtocol').value === 'Responses' ? 'responses' : 'chat_completions'
+  }),
+  apply(p) {
+    byId('UseApiKey').checked = false;
+    byId('Endpoint').value = p.endpoint;
+    byId('ApiModel').value = p.model;
+    byId('ApiProtocol').value = p.protocol === 'responses' ? 'Responses' : 'ChatCompletions';
+    byId('profile').value = [...byId('profile').options].find(o => o.value.toLowerCase() === p.profile).value;
+    update();
+    byId('Endpoint').focus();
+  },
+  download: (name,value) => download(name,JSON.stringify(value,null,2)),
+  error: notice
+});
 byId('editor').oninput = update;
 byId('editor').onsubmit = e => e.preventDefault();
 update();

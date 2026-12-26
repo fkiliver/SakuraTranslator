@@ -6,7 +6,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <title>Sakura Translator · 配置助手</title>
 <link rel="stylesheet" href="style.css">
-<script defer src="ini.js"></script><script defer src="app.js"></script>
+<link rel="stylesheet" href="tools.css">
+<script defer src="game-text.js"></script>
+<script defer src="ini.js"></script><script defer src="inspection.js"></script>
+<script defer src="model-profile.js"></script>
+<script defer src="app.js"></script><script defer src="tools.js"></script>
 </head>
 <body>
 <header><div class="wrap row">
@@ -14,10 +18,25 @@
     <defs><path id="petal" d="M24 23C17 19 14 8 21 2L24 6L27 2C34 8 31 19 24 23Z"/></defs>
     <use href="#petal"/><use href="#petal" transform="rotate(72 24 24)"/><use href="#petal" transform="rotate(144 24 24)"/><use href="#petal" transform="rotate(216 24 24)"/><use href="#petal" transform="rotate(288 24 24)"/>
   </svg>Sakura <span>Translator</span></div>
-  <div class="actions">
+  <nav id="modes" aria-label="工作区">
+    <button data-mode="config" aria-pressed="true">配置助手</button>
+    <button data-mode="proof" aria-pressed="false">译文校对</button>
+    <button data-mode="logs" aria-pressed="false">日志诊断</button>
+  </nav>
+  <div class="actions" id="configTools">
     <input id="file" type="file" accept=".ini,.txt" hidden>
     <button id="open"><svg viewBox="0 0 24 24"><path d="M3 18v-12h7l2 2h9v3M6 12h16l-3 7H3z"/></svg>导入 INI</button>
     <button id="save" class="primary"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出配置</button>
+  </div>
+  <div class="actions" id="proofTools" hidden>
+    <input id="cacheInput" type="file" accept=".txt" hidden>
+    <button id="cacheOpen">打开翻译文件</button>
+    <button id="cacheSave" class="primary" disabled>导出校对补丁</button>
+  </div>
+  <div class="actions" id="logsTools" hidden>
+    <input id="logInput" type="file" accept=".log,.txt" hidden>
+    <button id="logOpen">打开游戏日志</button>
+    <button id="logSave" class="primary" disabled>导出诊断摘要</button>
   </div>
 </div></header>
 <main class="wrap">
@@ -27,7 +46,7 @@
   <p>导入游戏的 INI 配置，调整模型和翻译方式。<br>所有编辑都在本机完成，导出时保留其他配置。</p>
 </section>
 <div id="notice" role="status" hidden></div>
-<div class="grid">
+<div class="grid" id="config">
   <section class="settings card">
     <nav aria-label="配置分组">
       <button data-tab="model" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5zm-9 10 9 5 9-5M3 17l9 5 9-5"/></svg>模型连接</button>
@@ -43,24 +62,37 @@
           <optgroup label="Sakura"><option value="Sakura:2.0beta1">Sakura 2.0 beta 1</option><option value="Sakura:1.0">Sakura 1.0</option><option value="Sakura:0.10">Sakura 0.10</option><option value="Sakura:0.9">Sakura 0.9</option></optgroup></select></label>
         </div>
         <label>模型服务地址<input id="Endpoint" type="url" value="http://127.0.0.1:8080/v1/chat/completions" required spellcheck="false"></label>
-        <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        <div class="two">
+          <label>接口协议<select id="ApiProtocol"><option value="ChatCompletions">Chat Completions</option><option value="Responses">Responses</option></select></label>
+          <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        </div>
+        <p class="hint" id="protocolNote" hidden>仅用于支持 Responses 的模型服务。使用非流式请求并设置 store=false，输出上限包含推理用量。温度和 Top P 设置会保留，不随请求发送。</p>
         <p class="hint">填写服务端 <code>/v1/models</code> 返回的 ID 或启动时指定的别名。切换模板不会加载模型。</p>
         <label class="toggle"><span>启用 API 密钥<small>从游戏进程的 SAKURA_API_KEY 环境变量读取</small></span><input id="UseApiKey" type="checkbox"></label>
         <label class="toggle"><span>输出繁体中文<small>使用 Windows 系统转换，仅影响新译文</small></span><input id="TraditionalChinese" type="checkbox"></label>
+        <details class="portable"><summary>与 RPGMaker 工作台共用模型预设</summary>
+          <p>保存标准接口地址、协议、模型 ID 和模板。请单独配置密钥和词表。</p>
+          <input type="file" accept=".json" id="modelFile" hidden>
+          <div class="two"><button type="button" id="importModel">导入预设</button><button type="button" id="exportModel">导出预设</button></div>
+        </details>
       </div>
       <div id="policy" class="pane" hidden>
         <div class="two">
           <label>并发请求数<input id="MaxConcurrency" type="number" min="1" max="128" value="1" required></label>
           <label>请求超时（秒）<input id="RequestTimeoutSeconds" type="number" min="1" max="120" value="60" required></label>
           <label>对白历史（句）<input id="HistorySize" type="number" min="0" max="10" value="0" required></label>
+          <label>上文选择<select id="HistoryMode"><option value="Smart">智能剧情</option><option value="Dialogue">仅引号对白</option></select></label>
+          <label>原译合计字符上限<input id="HistoryChars" type="number" min="16" max="32768" value="1024" required></label>
+          <label>忘记上文（秒）<input id="HistoryTimeoutSeconds" type="number" min="1" max="3600" value="120" required></label>
           <label>输出长度模式<select id="MaxTokensMode"><option value="Static">固定上限</option><option value="Dynamic">按原文长度计算</option></select></label>
           <label>固定上限（tokens）<input id="StaticMaxTokens" type="number" min="1" max="1048576" value="512" required></label>
           <label>动态倍数<input id="DynamicMaxTokensMultiplier" type="number" min="0.01" max="100" step="any" value="1.5" required></label>
           <label>温度 <small>Temperature</small><input id="TemperatureOverride" placeholder="模型默认值" type="number" min="0" max="2" step="any"></label>
           <label>核采样 <small>Top P</small><input id="TopPOverride" placeholder="模型默认值" type="number" min="0" max="1" step="any"></label>
         </div>
-        <p class="hint">对白历史只用于单并发的 Sakura 2 和 GalTransl 3 / 4。仅记录带「」或『』的对白。</p>
-        <label class="toggle">截断时重试一次<input id="FixDegeneration" type="checkbox" checked></label>
+        <p class="hint">Sakura 2 和 GalTransl 3 / 4 可带入已完成的上文。填 0 关闭。智能剧情会保留旁白、跳过菜单，遇章节标记清空。单并发能等到紧邻的上一句。</p>
+        <label class="toggle"><span>保护游戏文本<small>保留反引号、嵌套调用、符号、标签和换行。纯代码不请求模型。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
+        <label class="toggle"><span>异常时重试一次<small>适用于截断或游戏文本校验失败，最多额外请求一次</small></span><input id="FixDegeneration" type="checkbox" checked></label>
         <label class="toggle">缩短请求延迟至 0.1 秒<input id="EnableShortDelay" type="checkbox"></label>
         <label class="toggle">关闭 XUnity 频率检查<input id="DisableSpamChecks" type="checkbox"></label>
         <label class="toggle">记录耗时与重试次数<input id="Debug" type="checkbox"></label>
@@ -71,7 +103,7 @@
         <input type="file" id="termFile" accept=".json" hidden>
         <div id="rows"></div>
         <button type="button" id="add">＋ 添加词条</button>
-        <p class="hint">JSON 词表可与 RPGMaker 翻译工作台共用。Sakura 0.9 不使用术语表。</p>
+        <p class="hint">开启词表后，锁定的角色名或道具名会按指定译名还原。重叠时优先长词，脚本参数不匹配。普通词条只作提示，Sakura 0.9 仅支持锁定。JSON 词表可与 RPGMaker 工作台共用。</p>
       </div>
     </form>
   </section>
@@ -85,5 +117,37 @@
     <p id="install"></p><p>先备份原文件。导出的副本会启用 SakuraTranslate 并将语言设为日译中。请安装匹配的新版 DLL 后再重启游戏。</p></details>
   </aside>
 </div>
+<section id="proof" hidden>
+  <div id="proofIntro" class="card start">
+    <div class="round"><svg viewBox="0 0 24 24"><path d="M4 6h9M4 11h6m-6 5h3m10-8 3 3-9 9H8v-3z"/></svg></div>
+    <h2>打开 XUnity 的自动翻译文件</h2>
+    <p>通常位于 <code>Translation/zh/Text/_AutoGeneratedTranslations.txt</code>。<br>检查控制符、标签、换行和残留假名，原文件保持不变。</p>
+    <div class="actions"><button id="chooseCache" class="primary">选择 TXT</button><button id="cacheSample">体验示例</button></div>
+  </div>
+  <div id="proofTable" class="card" hidden>
+    <input type="file" id="patchInput" accept=".txt" hidden>
+    <div class="row toolHead"><div><h2 id="cacheTitle"></h2><p id="cacheSummary"></p></div>
+    <div class="actions"><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
+      <select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="edited">已修改</option><option value="error">格式错误</option></select>
+    </div></div>
+    <div class="proofRow labels"><span>行号</span><span>日文原文</span><span>中文译文</span><span>操作</span></div>
+    <div id="cacheRows"></div>
+    <div class="row pager"><p id="cacheRange"></p><button id="importPatch" title="只合并原文相同且格式正常的旧补丁，保留本次手工修改">合并旧补丁</button><div class="actions"><button id="cachePrev" aria-label="上一页">←</button><button id="cacheNext" aria-label="下一页">→</button></div></div>
+  </div>
+  <details class="card"><summary>如何应用校对补丁？</summary><p>已有 SakuraCorrections.txt 时可先点“合并旧补丁”，核对命中范围。只导出与本次缓存不同的修改，未命中的旧条目不会写入，请保留备份。关闭游戏，把导出的 TXT 放到自动翻译文件所在目录，保留 _AutoGeneratedTranslations.txt。重启游戏核对效果。移走新补丁即可撤回。</p></details>
+</section>
+<section id="logs" hidden>
+  <div id="logIntro" class="card start">
+    <div class="round"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21M2 10h5l2-3 2 6 2-3h4"/></svg></div>
+    <h2>在本机检查游戏日志</h2>
+    <p>选择 <code>BepInEx/LogOutput.log</code> 或 <code>Player.log</code>。<br>只显示已识别的问题、次数和行号。不会上传日志。</p>
+    <div class="actions"><button id="chooseLog" class="primary">选择日志</button><button id="logSample">体验示例</button></div>
+  </div>
+  <div id="logResult" class="card" hidden>
+    <div class="row toolHead"><h2 id="logTitle"></h2><button id="backToConfig">调整配置 →</button></div>
+    <div id="evidence"></div><div id="findings"></div>
+    <p class="privacy">摘要不含日志原文、文件路径或模型地址。没有匹配项时仍需核对实际游戏画面和插件加载情况。</p>
+  </div>
+</section>
 </main>
 </body></html>

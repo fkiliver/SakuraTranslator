@@ -1,0 +1,264 @@
+'use strict';
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const hero = document.querySelector('.hero'), title = hero.querySelector('h1'), caption = hero.querySelector('p');
+  const modes = {
+    config:['翻译配置助手','导入游戏的 INI 配置，调整模型和翻译方式。','所有编辑都在本机完成，导出时保留其他配置。'],
+    proof:['译文校对','检查游戏缓存中的原文和译文。','只导出改动过的条目，保留原有翻译文件。'],
+    logs:['日志诊断','从启动和翻译记录中定位问题。','在本机整理检查建议，分享摘要时无需附上原文。']
+  };
+  let active = 'config';
+  function switchMode(name) {
+    active = name;
+    for (const button of document.querySelectorAll('[data-mode]')) {
+      const mode = button.dataset.mode;
+      button.setAttribute('aria-pressed', mode === name);
+      $(mode).hidden = $(mode+'Tools').hidden = mode !== name;
+    }
+    title.textContent = modes[name][0];
+    caption.replaceChildren(modes[name][1],document.createElement('br'),modes[name][2]);
+    if (name === 'config') update();
+    else {
+      notice('');
+      if (name === 'proof') refreshDictionary();
+    }
+  }
+  document.querySelectorAll('[data-mode]').forEach(btn => btn.onclick = () => switchMode(btn.dataset.mode));
+  $('backToConfig').onclick = () => switchMode('config');
+
+  function bindFile(inputId, openIds, mode, load) {
+    const input = $(inputId);
+    for (const button of openIds) $(button).onclick = () => input.click();
+    let revision = 0;
+    input.onchange = async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      const current = ++revision;
+      try {
+        const text = Ini.decode(await file.arrayBuffer());
+        if (current === revision && mode === active) load(text,false);
+      } catch (e) {
+        if (current === revision && mode === active)
+          notice(e instanceof TypeError ? '无法解码文件。请使用 UTF-8 或带 BOM 的 UTF-16。' : e.message);
+      }
+    };
+  }
+
+  let rows = [], page = 0, skipped = 0, demo = false, unsaved = false;
+  let changed = 0, alerts = 0, blocked = 0;
+  const size = 25;
+  let dictionary = '', lookup, termError = '';
+  function refreshDictionary() {
+    let raw = '';
+    termError = '';
+    try {
+      if ($('DictMode').value !== 'None') raw = glossaryJson();
+    } catch (error) {
+      termError = '未启用术语检查。' + error.message;
+      notice(termError);
+    }
+    if (raw === dictionary) return;
+    dictionary = raw;
+    lookup = raw ? GameSyntax.dictionary(JSON.parse(raw)) : null;
+    for (const row of rows) check(row);
+    if (rows.length) { page = 0; render(); }
+  }
+  function loadCache(text,sample) {
+    const parsed = Inspection.parseCache(text);
+    if (unsaved && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
+    rows = parsed.rows;
+    skipped = parsed.skipped;
+    demo = sample;
+    unsaved = false;
+    page = changed = alerts = blocked = 0;
+    for (const row of rows) check(row);
+    $('cacheSearch').value = '';
+    $('cacheFilter').value = 'all';
+    $('proofIntro').hidden = true;
+    $('proofTable').hidden = false;
+    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : '本地译文';
+    notice(termError);
+    render();
+  }
+  function check(row) {
+    if (row.audit) count(row,-1);
+    row.audit = Inspection.audit(row.source,row.text,lookup);
+    row.modified = row.original !== row.text;
+    count(row,1);
+  }
+  function count(row,delta) {
+    if (row.audit.errors.length || row.audit.hints.length) alerts += delta;
+    if (row.modified) {
+      changed += delta;
+      if (row.audit.errors.length) blocked += delta;
+    }
+  }
+  function stats() {
+    $('cacheSummary').textContent = [rows.length+' 条', alerts+' 条需复核', changed+' 条已修改',
+      ...(blocked ? [blocked+' 条修改仍有格式错误'] : []),
+      ...(skipped ? ['跳过 '+skipped+' 行重复项、规则或无效记录'] : [])].join('  ·  ');
+    $('cacheSave').disabled = !changed || !!blocked;
+    $('cacheSave').title = blocked ? '请修正或还原已修改条目中的格式错误' : '仅导出手工修改的条目';
+  }
+  function showTags(node,row) {
+    node.replaceChildren();
+    for (const [label,kind] of [
+      ...row.audit.errors.map(t => [t,'risk']),
+      ...row.audit.hints.map(t => [t,'hintTag']),
+      ...(row.modified ? [['已修改','ok']] : [])
+    ]) {
+      const tag = document.createElement('small');
+      tag.className = kind;
+      tag.textContent = label;
+      node.append(tag);
+    }
+  }
+  function render() {
+    const search = $('cacheSearch').value.toLowerCase(), filter = $('cacheFilter').value;
+    const selected = rows.filter(row => {
+      const {errors,hints} = row.audit;
+      if (filter === 'alert' && !errors.length && !hints.length || filter === 'edited' && !row.modified ||
+          filter === 'error' && !errors.length) return false;
+      return !search || row.source.toLowerCase().includes(search) || row.text.toLowerCase().includes(search);
+    });
+    page = Math.min(page,Math.max(0,Math.ceil(selected.length / size)-1));
+    const start = page * size;
+    const body = $('cacheRows');
+    body.replaceChildren();
+    for (const row of selected.slice(start,start+size)) {
+      const line = document.createElement('div'), number = document.createElement('span');
+      line.className = 'proofRow';
+      number.textContent = row.line;
+      const original = document.createElement('span'), cell = document.createElement('div');
+      original.textContent = row.source;
+      const input = document.createElement('textarea'), tags = document.createElement('div');
+      input.rows = 1;
+      input.value = row.text;
+      input.setAttribute('aria-label','第 ' + row.line + ' 行译文');
+      tags.className = 'checks';
+      const reset = document.createElement('button');
+      reset.textContent = '还原';
+      reset.setAttribute('aria-label','还原第 ' + row.line + ' 行');
+      reset.disabled = !row.modified;
+      const change = text => {
+        row.text = text;
+        check(row);
+        unsaved = changed > 0;
+        reset.disabled = !row.modified;
+        showTags(tags,row);
+        stats();
+        notice('');
+      };
+      input.oninput = () => change(Inspection.restoreLines(row.source,input.value));
+      reset.onclick = () => { input.value = row.original; change(row.original); };
+      showTags(tags,row);
+      cell.append(input,tags);
+      line.append(number,original,cell,reset);
+      body.append(line);
+    }
+    stats();
+    $('cacheRange').textContent = !selected.length ? '没有匹配的条目' :
+      (start+1)+' – '+Math.min(start+size,selected.length)+' / '+selected.length+' 条';
+    $('cachePrev').disabled = !page;
+    $('cacheNext').disabled = start+size >= selected.length;
+  }
+  $('cacheFilter').onchange = $('cacheSearch').oninput = () => { page = 0; render(); };
+  $('cachePrev').onclick = () => { page--; render(); };
+  $('cacheNext').onclick = () => { page++; render(); };
+  bindFile('cacheInput',['cacheOpen','chooseCache'],'proof',loadCache);
+  $('importPatch').onclick = () => $('patchInput').click();
+  $('patchInput').onchange = async event => {
+    const file = event.target.files[0], destination = rows;
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = Ini.decode(await file.arrayBuffer());
+      if (destination !== rows || active !== 'proof') return;
+      const plan = Inspection.planPatch(rows,Inspection.parseCache(text));
+      const counts = '可合并 ' + plan.changes.length + ' 条，已相同 ' + plan.same + ' 条，保留当前修改 ' +
+        plan.edited + ' 条，未匹配 ' + plan.missing + ' 条，跳过规则、重复或异常 ' + plan.skipped + ' 行。';
+      if (!plan.changes.length) { notice(counts); return; }
+      if (!confirm(counts + '\n只合并相同原文的译文。导出文件不含未匹配的旧条目，请备份旧补丁。\n继续合并吗？')) return;
+      for (const {row,text} of plan.changes) { row.text = text; check(row); }
+      unsaved = true;
+      $('cacheFilter').value = 'edited';
+      $('cacheSearch').value = '';
+      page = 0;
+      render();
+      notice('已合并 ' + plan.changes.length + ' 条。可逐条还原。请保留旧补丁备份。');
+    } catch (e) { notice('合并失败。' + e.message); }
+  };
+  $('cacheSample').onclick = () => loadCache([
+    '「いらっしゃい、{{A}}さん！」=「欢迎，{{A}}！」',
+    '魔法書を{0}冊買いますか？=购买魔法书吗？',
+    '小さな鍵=小さな钥匙',
+    '店主\\nまた来てね。=店主\\n下次再来。',
+    '<color\\=#79afde>月の光</color>=<color\\=#79afde>月光</color>'
+  ].join('\n'),true);
+  $('cacheSave').onclick = () => {
+    try {
+      download(demo ? 'SakuraCorrections.example.txt' : 'SakuraCorrections.txt', Inspection.exportPatch(rows));
+      unsaved = false;
+      notice(demo ? '这是示例补丁，无需放进游戏目录。' :
+        '已导出 '+changed+' 条修改。先备份已有补丁，再把新文件放在游戏翻译缓存旁边。');
+    } catch (error) { notice(error.message); }
+  };
+  window.addEventListener('beforeunload',event => {
+    if (unsaved) {event.preventDefault(); event.returnValue = true;}
+  });
+
+  let diagnostics;
+  function finding(title,tip,extra='') {
+    const card = document.createElement('article'), heading = document.createElement('div');
+    heading.className = 'row';
+    const label = document.createElement('h3'), info = document.createElement('small');
+    label.textContent = title;
+    info.textContent = extra;
+    heading.append(label,info);
+    const p = document.createElement('p');
+    p.textContent = tip;
+    card.append(heading,p);
+    $('findings').append(card);
+  }
+  function loadLog(text,sample) {
+    diagnostics = Inspection.diagnose(text);
+    const {xunity,sakura,success,findings} = diagnostics;
+    notice('');
+    $('logIntro').hidden = true;
+    $('logResult').hidden = false;
+    $('logSave').disabled = false;
+    $('logTitle').textContent = (sample ? '示例日志' : '当前日志') + ' · ' + findings.length + ' 类已知问题';
+    $('evidence').replaceChildren();
+    for (const [name,value] of [['XUnity 相关记录',xunity ? '已发现' : '未发现'],
+      ['Sakura 相关记录',sakura ? '已发现' : '未发现'],['成功请求的调试记录',success+' 条']]) {
+      const card = document.createElement('div'), number = document.createElement('b');
+      number.textContent = value;
+      card.append(name,number);
+      $('evidence').append(card);
+    }
+    $('findings').replaceChildren();
+    for (const item of findings)
+      finding(item.title,item.tip,item.count+' 次 · 最近在第 '+item.line+' 行');
+    if (!findings.length) {
+      if (!xunity && !sakura) finding('未发现相关记录','检查日志是否来自本次游戏启动，并核对加载器是否与游戏位数和运行环境匹配。');
+      else if (!sakura) finding('先确认插件是否加载','查看 XUnity 面板里是否有 Sakura Translator。核对 DLL 目录和 [Service] 下的 Endpoint。');
+      else if (success) finding('模型已有成功请求','若游戏仍未显示译文，请检查缓存、人工翻译文件和字体。可切换到译文校对查看缓存。');
+      else finding('还需一次试译','打开翻译策略中的调试记录，重启游戏，触发一条新对白后重新检查日志。');
+    }
+  }
+  bindFile('logInput',['logOpen','chooseLog'],'logs',loadLog);
+  $('logSample').onclick = () => loadLog([
+    '[Info : XUnity.AutoTranslator] Loaded Sakura Translator',
+    'Sakura: HTTP 401. Check Endpoint, ApiModel and UseApiKey.',
+    'Sakura: Request timed out. Check the model server or RequestTimeoutSeconds.',
+    'Sakura: HTTP 401. Check Endpoint, ApiModel and UseApiKey.',
+    'Sakura: GalTranslV3, 14 -> 11 chars, 210 ms, retries=0',
+    'Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.'
+  ].join('\n'),true);
+  $('logSave').onclick = () => {
+    download('Sakura-diagnostics.txt',Inspection.summary(diagnostics));
+    notice('已导出问题类别、次数、行号和排查建议，不含原始日志。');
+  };
+})();

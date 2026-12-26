@@ -60,17 +60,27 @@ const Ini = (() => {
     if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be', {fatal:true}).decode(bytes);
     return new TextDecoder('utf-8', {fatal:true}).decode(bytes);
   }
-  function endpointHint(value) {
+  function switchProtocol(value,protocol) {
+    if (/[?#]/.test(value)) return value;
+    const suffix = protocol.toLowerCase() === 'responses' ? 'responses' : 'chat/completions';
+    return value.replace(/\/v1\/(?:chat\/completions|responses)\/?$/, '/v1/' + suffix);
+  }
+  function endpointHint(value,protocol = 'ChatCompletions') {
     let url;
     try { url = new URL(value); }
     catch { throw Error('请检查模型地址的主机名和端口，例如 http://127.0.0.1:8080/v1/chat/completions'); }
     if (!/^https?:\/\//i.test(value) || url.username || url.password || !url.hostname)
       throw Error('请使用不含账号密码的 HTTP(S) 模型地址。');
-    // The server may expose Chat Completions at a custom route. Never rewrite it.
+    // Keep custom proxy routes and imported values intact.
+    if (protocol === 'Responses')
+      return /^\/(?:v1\/?)?$|\/completions?\/?$/i.test(url.pathname)
+        ? '请核对 Responses 接口地址。常见路径为 /v1/responses。' : '';
+    if (/\/responses\/?$/i.test(url.pathname))
+      return '当前选择了 Chat Completions，请核对接口协议。常见路径为 /v1/chat/completions。';
     if (/^\/(?:v1\/?)?$|\/completions?\/?$/i.test(url.pathname) && !/\/chat\/completions\/?$/i.test(url.pathname))
       return '请确认该地址支持 Chat Completions。常见路径为 /v1/chat/completions，插件不会自动补全路径。';
     return '';
   }
-  return { read, merge, decode, endpointHint };
+  return { read, merge, decode, endpointHint, switchProtocol };
 })();
 if (typeof module !== 'undefined') module.exports = Ini;

@@ -2,7 +2,6 @@ using SakuraTranslate.Helpers;
 using SakuraTranslate.Models;
 using SimpleJSON;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using XUnity.AutoTranslator.Plugin.Core.Endpoints;
@@ -23,7 +22,11 @@ namespace SakuraTranslate
                     && n >= min && n <= max ? n : fallback;
             }
 
-            _endpoint = Setting("Endpoint", "http://127.0.0.1:8080/v1/chat/completions");
+            var protocol = Setting("ApiProtocol", "ChatCompletions");
+            _useResponses = string.Equals(protocol, "Responses", StringComparison.OrdinalIgnoreCase);
+            if (!_useResponses && !string.Equals(protocol, "ChatCompletions", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Sakura: ApiProtocol must be ChatCompletions or Responses.");
+            _endpoint = Setting("Endpoint", "http://127.0.0.1:8080/v1/" + (_useResponses ? "responses" : "chat/completions"));
             if (!Uri.TryCreate(_endpoint, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
                 uri.UserInfo.Length != 0)
@@ -46,9 +49,9 @@ namespace SakuraTranslate
                 || _dynamicMaxTokensMultiplier <= 0) _dynamicMaxTokensMultiplier = 1.5;
 
             _dictMode = Mode(Setting("DictMode", "None"), DictMode.None);
-            _dict = new Dictionary<string, List<string>>();
+            _dict = new TermIndex();
             var raw = Setting("Dict");
-            if (raw.Length > 0)
+            if (_dictMode != DictMode.None && raw.Length > 0)
             {
                 try
                 {
@@ -57,34 +60,40 @@ namespace SakuraTranslate
                     foreach (var term in terms)
                     {
                         var value = term.Value;
-                        if (term.Key.Length == 0 || value == null) continue;
-                        var target = value.IsArray && value.Count > 0 ? value[0] : value;
-                        if (target == null || !target.IsString) continue;
-                        var note = value.IsArray && value.Count > 1 && value[1].IsString ? value[1].Value : "";
-                        _dict[term.Key] = new List<string> { target.Value, note };
+                        if (value == null || !value.IsString && !value.IsArray) throw new FormatException();
+                        int count = value.IsArray ? value.Count : 1;
+                        if (count < 1 || count > 3) throw new FormatException();
+                        if (value.IsArray)
+                            for (int i = 0; i < count; ++i)
+                                if (value[i] == null || !value[i].IsString) throw new FormatException();
+                        if (count == 3 && value[2].Value != "lock") throw new FormatException();
+                        _dict.Add(term.Key, value.IsArray ? value[0].Value : value.Value,
+                            count > 1 ? value[1].Value : "", count == 3);
                     }
                 }
                 catch (Exception)
                 {
-                    _dict.Clear();
+                    _dict = new TermIndex();
                     XuaLogger.AutoTranslator.Warn("Sakura: invalid Dict JSON, glossary disabled.");
                 }
             }
-            if (_dict.Count == 0) _dictMode = DictMode.None;
-            _fullDictStr = GetDictStr(_dict);
+            if (_dict.Empty) _dictMode = DictMode.None;
+            _fullDictStr = _dictMode == DictMode.Full ? _dict.Full : null;
 
             _fixDegeneration = Flag("FixDegeneration");
+            _protectGameText = Flag("ProtectGameText");
             _maxConcurrency = Number("MaxConcurrency", 1, 1, 128);
             if (_maxConcurrency > ServicePointManager.DefaultConnectionLimit)
                 ServicePointManager.DefaultConnectionLimit = _maxConcurrency;
-            _historySize = Number("HistorySize", 0, 0, 10);
-            _dialogue.Clear();
-            if (_historySize > 0 && (_maxConcurrency != 1 ||
-                (_modelType != TranslationModel.SakuraV2 && _modelType != TranslationModel.GalTranslV3)))
+            int size = Number("HistorySize", 0, 0, 10);
+            if (size > 0 && _modelType != TranslationModel.SakuraV2 && _modelType != TranslationModel.GalTranslV3)
             {
-                _historySize = 0;
-                XuaLogger.AutoTranslator.Warn("Sakura: history requires MaxConcurrency=1 and GalTransl 3/4 or Sakura 2.");
+                size = 0;
+                XuaLogger.AutoTranslator.Warn("Sakura: history requires GalTransl 3/4 or Sakura 2.");
             }
+            _dialogue = new DialogueHistory(size, Number("HistoryChars", 1024, 16, 32768),
+                Number("HistoryTimeoutSeconds", 120, 1, 3600),
+                string.Equals(Setting("HistoryMode", "Dialogue"), "Smart", StringComparison.OrdinalIgnoreCase));
             _traditionalChinese = Flag("TraditionalChinese");
             if (_traditionalChinese && Environment.OSVersion.Platform != PlatformID.Win32NT)
             {

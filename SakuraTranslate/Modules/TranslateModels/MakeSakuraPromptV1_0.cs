@@ -6,12 +6,13 @@ namespace SakuraTranslate
 {
     public partial class SakuraTranslateEndpoint : ITranslateEndpoint
     {
-        private string MakeSakuraPromptV1_0(string originalText, double frequencyPenalty = 0)
+        private string MakeSakuraPromptV1_0(string originalText, string dictStr,
+            List<KeyValuePair<string, string>> dialogue, double frequencyPenalty)
         {
             var messages = new List<PromptMessage>();
             if (_modelType == TranslationModel.SakuraV2)
             {
-                foreach (var pair in DialogueFor(originalText))
+                foreach (var pair in dialogue)
                 {
                     messages.Add(new PromptMessage { Role = "user", Content = pair.Key });
                     messages.Add(new PromptMessage { Role = "assistant", Content = pair.Value });
@@ -26,9 +27,7 @@ namespace SakuraTranslate
                 });
             }
 
-            string dictStr = GetDictStr(originalText);
-
-            if (_dictMode == DictMode.None || string.IsNullOrEmpty(dictStr))
+            if (string.IsNullOrEmpty(dictStr))
             {
                 // 如果术语表为空，直接构建翻译指令
                 messages.Add(new PromptMessage

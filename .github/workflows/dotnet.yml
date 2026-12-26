@@ -33,13 +33,15 @@ jobs:
       - name: Check offline configurator
         run: |
           node --check configurator/app.js
-          node --test tests/ini.test.js
+          node --check configurator/tools.js
+          node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js
       - name: Package
         run: |
           New-Item -ItemType Directory -Path dist/Mono,dist/IL2CPP -Force
           Copy-Item SakuraTranslate/bin/Release/net3.5/SakuraTranslate.dll dist/Mono/
           Copy-Item SakuraTranslate/bin/IL2CPPRelease/net6.0/SakuraTranslate.dll dist/IL2CPP/
           Copy-Item -Recurse configurator dist/
+          Copy-Item -Recurse docs dist/
           Copy-Item README.md dist/
       - uses: actions/upload-artifact@v7
         with:
