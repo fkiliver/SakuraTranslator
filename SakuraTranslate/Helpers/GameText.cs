@@ -49,7 +49,8 @@ namespace SakuraTranslate.Helpers
             Prepare(false);
         }
 
-        // First hide code, icons and exact names. On a formatting retry hide simple tags as well.
+        // Hide code, names and any translatable text in markup on the first request.
+        // Simple markup such as <color=#fff> stays visible until a formatting retry.
         internal void Prepare(bool retry)
         {
             Hints = _terms;
@@ -79,7 +80,8 @@ namespace SakuraTranslate.Helpers
                 else
                 {
                     var part = Parts[p++];
-                    if (part.Type == GameSyntax.Kind.Break || (!retry && part.Type == GameSyntax.Kind.Control)) continue;
+                    if (part.Type == GameSyntax.Kind.Break) continue;
+                    if (!retry && part.Type == GameSyntax.Kind.Control && !GameSyntax.Japanese.IsMatch(part.Value)) continue;
                     from = part.Index;
                     end = part.End;
                     value = part.Value;

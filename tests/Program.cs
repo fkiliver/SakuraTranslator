@@ -230,6 +230,34 @@ void GameTextChecks()
 }
 
 
+void ControlArguments()
+{
+    var endpoint = host.Create(new()
+    {
+        ["ProtectGameText"] = "True", ["ModelVersion"] = "2.0beta1", ["HistoryMode"] = "Smart", ["HistorySize"] = "2",
+        ["DictMode"] = "MatchOriginalText", ["Dict"] = """{"係員":"工作人员"}"""
+    });
+    const string prefix = @"\N<係員>\V[40]";
+    const string source = prefix + "のレベルが上がったみたいです！";
+    var result = host.Run(endpoint, source, Reply.Text("⟦S0⟧⟦S1⟧的等级好像提升了！"));
+    Check(result.Output == prefix + "的等级好像提升了！" && host.Request.User.EndsWith("⟦S0⟧⟦S1⟧のレベルが上がったみたいです！") &&
+          !host.Request.User.Contains("係員") && !host.Request.User.Contains("工作人员") && !host.Request.User.Contains(@"\V[40]"),
+          "Control argument exposed in first request or matched by the dictionary");
+    Success(endpoint, "「次は？」", "「接下来呢？」");
+    var messages = host.Request.Messages;
+    Check(messages.GetArrayLength() == 3 && messages[0].GetProperty("content").GetString() == "のレベルが上がったみたいです！" &&
+          messages[1].GetProperty("content").GetString() == "的等级好像提升了！", "Control argument leaked into history");
+
+    const string nested = @"\FX[効果(\V[2])]<link=道具>";
+    result = host.Run(endpoint, nested + "鍵</link>{0:回}", Reply.Text("⟦S0⟧⟦S1⟧钥匙</link>⟦S2⟧"));
+    Check(result.Output == nested + "钥匙</link>{0:回}" && !host.Request.User.Contains("効果") &&
+          !host.Request.User.Contains("道具") && !host.Request.User.Contains("回"), "Nested argument or attribute changed");
+    Check(host.Run(endpoint, prefix).Output == prefix && host.Requests.Length == 0, "Pure controls should stay local");
+    foreach (var bad in new[] { @"\N<工作人员>\V[40]的等级提升了！", "⟦S1⟧⟦S0⟧等级提升了！", "⟦S1⟧等级提升了！" })
+        Check(host.Run(endpoint, source, Reply.Text(bad)).Error?.Contains("Game text mismatch") == true,
+              "Model replaced, reordered or lost a protected argument");
+}
+
 void SyntaxCorpus()
 {
     var corpus = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "game-syntax.json")));
@@ -394,7 +422,8 @@ foreach (var (name, test) in new (string, Action)[] {
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
     (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
     (nameof(SyntaxCorpus), SyntaxCorpus), (nameof(ProperNames), ProperNames), (nameof(SmartHistory), SmartHistory),
-    (nameof(GameTextChecks), GameTextChecks), (nameof(Responses), Responses), (nameof(PatchFormat), PatchFormat) })
+    (nameof(GameTextChecks), GameTextChecks), (nameof(ControlArguments), ControlArguments),
+    (nameof(Responses), Responses), (nameof(PatchFormat), PatchFormat) })
 {
     test();
     Console.WriteLine($"PASS {name}");

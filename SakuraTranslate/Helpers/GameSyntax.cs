@@ -42,7 +42,6 @@ namespace SakuraTranslate.Helpers
         private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[a-z0-9_$]+\s*=>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private const string Quotes = "'\"`";
-        private static readonly char[] OpaqueArgument = "\\[(`$\"'".ToCharArray();
         private static readonly char[] OpaqueTag = "`\\'\"".ToCharArray();
 
         internal static bool Word(char c) => c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' ||
@@ -172,9 +171,9 @@ namespace SakuraTranslate.Helpers
                     }
                     else if (i > start && i < text.Length && "[<(".IndexOf(text[i]) >= 0 && char.IsLetterOrDigit(text[i - 1]))
                     {
-                        int end = BalancedEnd(text, i);
-                        if (end > 0 && text.IndexOfAny(OpaqueArgument, i + 1, end - i - 2) >= 0) kind = Kind.Literal;
-                        i = end;
+                        // An argument can be a speaker ID or a script, even when it looks like prose.
+                        kind = Kind.Literal;
+                        i = BalancedEnd(text, i);
                     }
                     else if (i > start && text[i - 1] == '`') kind = Kind.Literal;
                 }

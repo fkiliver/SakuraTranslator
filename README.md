@@ -2,9 +2,11 @@
 
 在 Unity 游戏中边玩边翻译日文对白。XUnity.AutoTranslator 提取游戏文字，SakuraTranslator 匹配术语、调用模型，再把中文交回游戏显示。支持 Mono 和 IL2CPP。
 
-**[下载 v0.5.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.5.0/SakuraTranslator-0.5.0.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.5.0) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
+**[下载 v0.5.1 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.5.1/SakuraTranslator-0.5.1.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.5.1) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
 
-**v0.5.0 新增** [专名锁定与剧情上文](#锁定人名与保留上文)、[离线校对与补丁合并](#从旧译文开始校对)、[日志诊断](#定位问题)和[共用模型预设](#模型协议与共用预设)。可直接双击解压目录里的 `configurator/index.html` 体验示例，无需启动游戏或模型。
+**v0.5.1 修复**　开启「保护游戏文本」后，姓名框、变量等带参数的控制符会在第一次请求前隐藏。模型只需翻译对白，插件会按原样还原参数。
+
+快速导航　[专名锁定与剧情上文](#锁定人名与保留上文)、[离线校对与补丁合并](#从旧译文开始校对)、[日志诊断](#定位问题)和[共用模型预设](#模型协议与共用预设)。可直接双击解压目录里的 `configurator/index.html` 体验示例，无需启动游戏或模型。
 
 完整包内含两种 DLL 和离线配置助手。请另备 [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator/releases) 和模型服务。默认使用 Chat Completions。如果手上是 MTool 导出的 `ManualTransFile.json` 或 Translator++ 工程，请用 [RPGMaker 翻译工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator)。
 
@@ -28,7 +30,7 @@
 
 ### 从旧版升级
 
-从 v0.4.0 升级时，**先备份原配置、词表和译文缓存**。导入旧 INI 后，手动勾选「保护游戏文本」和「异常时重试一次」。需要剧情上文时再启用历史。回退到旧版前，请同时还原原来的 DLL、INI 和词表。
+从 v0.5.0 或更早版本升级时，先退出游戏，备份配置、词表和译文缓存。导入原有 INI 后，确认「保护游戏文本」已开启（`ProtectGameText=True`）。「异常时重试一次」可按需开启。已有缓存不会自动重译，建议用一句未缓存的对白验证。旧译文里的错误可用[校对补丁](#从旧译文开始校对)修正。
 
 - 先把旧版 Sakura DLL 移出 `Translators` 再放入新版。单独下载的 IL2CPP 文件名为 `SakuraTranslate_IL2CPP.dll`，完整包中同一份文件名为 `IL2CPP/SakuraTranslate.dll`。
 - **导入 INI 后重新核对模型**。新建配置默认使用 GalTransl v4 和 `galtransl`。导入的文件如果缺少模板或 `ApiModel`，助手会沿用旧默认值 Sakura 1.0 或 `sukinishiro`。切换模板后仍需手动核对模型 ID。
@@ -64,7 +66,7 @@
 
 只在上游明确支持 [Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses) 时切换。插件使用非流式请求并设置 `store=false`，只附带本地配置允许的上文，不发送温度、Top P 或频率惩罚。输出上限包含推理用量。未完成、拒绝、工具调用和混入思考标签的响应会被拦截。远程服务的实际数据处理规则请查阅提供方说明。
 
-在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台 v0.6.0](https://github.com/fkiliver/RPGMaker_LLM_Translator/releases/tag/v0.6.0) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
+在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台 v0.6.1](https://github.com/fkiliver/RPGMaker_LLM_Translator/releases/tag/v0.6.1) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
 
 ## 手动配置
 
@@ -118,7 +120,7 @@ Debug=False
 
 ### 翻译与性能
 
-- `ProtectGameText=True` 先隐藏嵌套调用、模板插值、反引号和常见装饰符，纯脚本跳过模型，模板里的可见日文仍可翻译。返回时校验 `{{A}}`、`{0:N0}`、`%1$d`、XUnity 标记、常见 Unity 富文本标签、换行和空行。繁体转换保留标签中的链接和图标名。启用 `FixDegeneration` 后，格式损坏时将受保护内容换成带编号的标记重试一次。仍然失败的译文不交给 XUnity 缓存，也不进入对白历史。这两个开关在助手新建配置时启用，旧 INI 缺少对应键时保持关闭。
+- `ProtectGameText=True` 会在首次请求前隐藏带参数的游戏控制符、含日文的富文本属性和格式串、嵌套调用、模板插值、反引号和常见装饰符。例如 `\N<店主>\V[2]` 会在本机逐字还原，姓名框里的原名也会保留。无需为控制符编写词条。纯脚本跳过模型，模板里的可见日文仍可翻译。返回时校验 `{{A}}`、`{0:N0}`、`%1$d`、XUnity 标记、常见 Unity 富文本标签、换行和空行。繁体转换保留标签中的链接和图标名。启用 `FixDegeneration` 后，格式损坏时会将剩余标签也换成带编号的标记重试一次。仍然失败的译文不交给 XUnity 缓存，也不进入对白历史。这两个开关在助手新建配置时启用，旧 INI 缺少对应键时保持关闭。
 
 - `DictMode` 可选 None（默认关闭）、Full、MatchOriginalText。后者只发送原文命中的词条。值支持 `"译文"`、`["译文"]`、`["译文","备注"]`。在助手中勾选 **锁定**，或写成 `{"星乃":["星野","角色","lock"]}`，可以让程序直接还原指定译名。匹配时忽略脚本和标签属性，优先长词，再根据精确写法区分全角与半角。普通字典会按 `原文->译文 #备注` 拼接。助手的 **术语表** 页面可导入或导出与 [RPGMaker 工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator) 通用的 `glossary.json`。
 - `HistorySize` 默认为 0，建议先用 3 句，最多 10 句。GalTransl 3 / 4 和 Sakura 2 可用。`HistoryMode=Dialogue` 只识别日式引号对白，`Smart` 也识别旁白，跳过短菜单。`HistoryChars` 限制原译合计字符数，只保留完整句对。章节标记或超过 `HistoryTimeoutSeconds` 秒的间隔会清空上文。并发时只按发起顺序选已完成的句子，若需要等到紧邻的上一句，设 `MaxConcurrency=1`。
