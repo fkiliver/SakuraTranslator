@@ -4,7 +4,7 @@
 
 **[下载 v0.4.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.4.0/SakuraTranslator-0.4.0.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.4.0) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
 
-> **当前分支为 v0.5.0-preview.1**。上方 v0.4.0 是已发布的稳定版。要试用游戏文本保护、校对补丁、日志诊断、模型预设和 Responses，请使用当前分支的 [Actions 构建产物](https://github.com/fkiliver/SakuraTranslator/actions/workflows/dotnet.yml?query=branch%3Acodex%2Fgame-text-review)，或按下文自行构建。只体验界面可直接打开源码里的 [configurator/index.html](configurator/index.html)。
+> **当前分支为 v0.5.0-preview.2**。上方 v0.4.0 是已发布的稳定版。要试用游戏文本保护、校对补丁、日志诊断、模型预设和 Responses，请使用当前分支的 [Actions 构建产物](https://github.com/fkiliver/SakuraTranslator/actions/workflows/dotnet.yml?query=branch%3Acodex%2Fgame-text-review)，或按下文自行构建。只体验界面可直接打开源码里的 [configurator/index.html](configurator/index.html)。
 
 完整包内含两种 DLL 和离线配置助手。请另备 [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator/releases) 和模型服务。默认使用 Chat Completions。如果手上是 MTool 导出的 `ManualTransFile.json` 或 Translator++ 工程，请用 [RPGMaker 翻译工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator)。
 
@@ -86,6 +86,9 @@ ProtectGameText=True
 FixDegeneration=True
 MaxConcurrency=1
 HistorySize=0
+HistoryMode=Smart
+HistoryChars=1024
+HistoryTimeoutSeconds=120
 TraditionalChinese=False
 EnableShortDelay=False
 DisableSpamChecks=False
@@ -96,7 +99,7 @@ Debug=False
 
 | ModelName | ModelVersion | 请求格式 |
 | --- | --- | --- |
-| Sakura | 0.9、0.10、1.0 | 原有模板，0.9 不提供术语 |
+| Sakura | 0.9、0.10、1.0 | 原有模板，0.9 仅支持本地锁定 |
 | Sakura | [2.0beta1](https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v2.0beta1-GGUF) | 省略 system，历史使用成对的原文与译文 |
 | GalTransl | 2.6 | 旧版流畅风格 |
 | GalTransl | 3、[3.7](https://huggingface.co/SakuraLLM/Sakura-GalTransl-7B-v3.7)、[3.8](https://huggingface.co/SakuraLLM/Sakura-GalTransl-14B-v3.8)、[4](https://huggingface.co/SakuraLLM/GalTransl-v4-4B-2601) | 共用 v3 格式，历史采用上一轮译文 |
@@ -105,10 +108,10 @@ Debug=False
 
 ### 翻译与性能
 
-- `ProtectGameText=True` 校验 `{{A}}`、`{0:N0}`、`%1$d`、XUnity 标记、常见 Unity 富文本标签、换行和空行。繁体转换保留标签中的链接和图标名。启用 `FixDegeneration` 后，格式损坏时将受保护内容换成带编号的标记重试一次。仍然失败的译文不交给 XUnity 缓存，也不进入对白历史。这两个开关在助手新建配置时启用，旧 INI 缺少对应键时保持关闭。
+- `ProtectGameText=True` 先隐藏嵌套调用、模板插值、反引号和常见装饰符，纯脚本跳过模型，模板里的可见日文仍可翻译。返回时校验 `{{A}}`、`{0:N0}`、`%1$d`、XUnity 标记、常见 Unity 富文本标签、换行和空行。繁体转换保留标签中的链接和图标名。启用 `FixDegeneration` 后，格式损坏时将受保护内容换成带编号的标记重试一次。仍然失败的译文不交给 XUnity 缓存，也不进入对白历史。这两个开关在助手新建配置时启用，旧 INI 缺少对应键时保持关闭。
 
-- `DictMode` 可选 None（默认关闭）、Full、MatchOriginalText。后者只发送原文命中的词条。值支持 `"译文"`、`["译文"]`、`["译文","备注"]`。字典会按 `原文->译文 #备注` 拼接。助手的 **术语表** 页面可导入或导出与 [RPGMaker 工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator) 通用的 `glossary.json`。
-- `HistorySize` 默认为 0，可设 1 至 10。仅在单并发的 GalTransl 3 / 4 或 Sakura 2 模式下使用，记录带「」或『』的成功对白，忽略无引号的菜单，间隔超过两分钟后清空。带引号的 UI 仍可能被识别为对白。人物或场景切换频繁时可设为 0。
+- `DictMode` 可选 None（默认关闭）、Full、MatchOriginalText。后者只发送原文命中的词条。值支持 `"译文"`、`["译文"]`、`["译文","备注"]`。在助手中勾选 **锁定**，或写成 `{"星乃":["星野","角色","lock"]}`，可以让程序直接还原指定译名。匹配时忽略脚本和标签属性，优先长词，再根据精确写法区分全角与半角。普通字典会按 `原文->译文 #备注` 拼接。助手的 **术语表** 页面可导入或导出与 [RPGMaker 工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator) 通用的 `glossary.json`。
+- `HistorySize` 默认为 0，建议先用 3 句，最多 10 句。GalTransl 3 / 4 和 Sakura 2 可用。`HistoryMode=Dialogue` 只识别日式引号对白，`Smart` 也识别旁白，跳过短菜单。`HistoryChars` 限制原译合计字符数，只保留完整句对。章节标记或超过 `HistoryTimeoutSeconds` 秒的间隔会清空上文。并发时只按发起顺序选已完成的句子，若需要等到紧邻的上一句，设 `MaxConcurrency=1`。
 - `TraditionalChinese=True` 在 Windows 上用系统字形映射转换新译文，发送给模型的上文仍为简体。该选项不处理地区用词和字体缺字。
 - `Static` 模式使用固定 token 上限，`Dynamic` 模式取原文长度乘动态倍数后向上取整，最低为 10。Chat Completions 以 `finish_reason=length` 判断截断，缺少原因时才参考已用 token 数。启用 `FixDegeneration` 后可增加 0.2 的频率惩罚重试一次，与格式重试共用一次额度。Responses 返回 `incomplete` 时请先核对输出预算。
 - `TemperatureOverride` 可设 0 至 2，`TopPOverride` 可设 0 至 1。留空使用模板默认值，Sakura 为 0.1 / 0.3，GalTransl 2.6 为 0.2 / 0.8，GalTransl 3 / 4 为 0.3 / 0.8。

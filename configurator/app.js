@@ -17,7 +17,7 @@ function changeTab(tab) {
 }
 document.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => changeTab(btn.dataset.tab));
 
-function addTerm(source = '', target = '', info = '') {
+function addTerm(source = '', target = '', info = '', lock = '') {
   const row = document.createElement('div');
   row.className = 'term';
   for (const [name,value] of [['日文',source],['译文',target],['备注（选填）',info]]) {
@@ -27,6 +27,13 @@ function addTerm(source = '', target = '', info = '') {
     field.value = value;
     row.append(field);
   }
+  const label = document.createElement('label');
+  label.className = 'termLock';
+  const pin = document.createElement('input');
+  pin.type = 'checkbox';
+  pin.checked = lock === 'lock';
+  label.append(pin,'锁定');
+  row.append(label);
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.textContent = '×';
@@ -52,11 +59,12 @@ function values() {
   }
   const terms = Object.create(null);
   for (const row of document.querySelectorAll('.term')) {
-    const [key, target, info] = [...row.querySelectorAll('input')].map(el => el.value);
+    const [key, target, info] = [...row.querySelectorAll('input:not([type=checkbox])')].map(el => el.value);
     if (!(key || target || info)) continue;
     if (!(key.trim() && target.trim())) throw Error('请补全术语的原文和译文。');
     if (key in terms) throw Error('术语重复：' + key);
-    terms[key] = info ? [target, info] : target;
+    terms[key] = row.querySelector('[type=checkbox]').checked ? [target,info,'lock'] : info ? [target,info] : target;
+    GameSyntax.validate(key,terms[key]);
   }
   sakura.Dict = Object.keys(terms).length ? JSON.stringify(terms) : '';
   return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
@@ -84,8 +92,8 @@ function update() {
       preview.append(value,'\n');
     }
     const s = settings.Sakura;
-    const historyAllowed = +s.MaxConcurrency === 1 && (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
-    if (+s.HistorySize && !historyAllowed) warnings.push('当前模板或并发数不支持历史，游戏内将自动关闭对白历史。');
+    const historyAllowed = (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
+    if (+s.HistorySize && !historyAllowed) warnings.push('当前模板不支持历史。可选 Sakura 2 或 GalTransl 3 / 4。');
     notice(warnings.filter(Boolean).join(' '));
     return true;
   } catch (error) {
@@ -101,13 +109,7 @@ function parseTerms(raw) {
   if (!dictionary || Array.isArray(dictionary) || typeof dictionary !== 'object') throw Error('Dict 应为 JSON 对象。');
   const count = [...raw.matchAll(/("(?:[^"\\]|\\.)*")\s*:?/g)].filter(hit => hit[0].endsWith(':')).length;
   if (count !== Object.keys(dictionary).length) throw Error('词表含重复词条或嵌套对象。');
-  return Object.entries(dictionary).map(([key, val]) => {
-    const parts = Array.isArray(val) ? val : [val];
-    if (parts.length < 1 || parts.length > 2 || !parts.every(v => typeof v === 'string' && !/[\r\n]/.test(v)) || /[\r\n]/.test(key))
-      throw Error('不支持的术语格式，请检查 Dict 字段。');
-    if (!key.trim() || !parts[0].trim()) throw Error('词条需要原文和译文。');
-    return [key, ...parts];
-  });
+  return Object.entries(dictionary).map(([key,val]) => [key,...GameSyntax.validate(key,val)]);
 }
 function load(text, name) {
   const sections = Ini.read(text);
@@ -132,7 +134,7 @@ function load(text, name) {
   profile.value = option.value;
   for (const el of fields) {
     const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' :
-      ['FixDegeneration','ProtectGameText'].includes(el.id) ? 'False' : el.value);
+      el.id === 'HistoryMode' ? 'Dialogue' : ['FixDegeneration','ProtectGameText'].includes(el.id) ? 'False' : el.value);
     if (el.type === 'checkbox') el.checked = val.toLowerCase() === 'true';
     else if (el.tagName === 'SELECT') el.value = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase())?.value || el.value;
     else if (el.id === 'ApiModel') el.value = val || 'sukinishiro';

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -6,100 +5,146 @@ using System.Text.RegularExpressions;
 
 namespace SakuraTranslate.Helpers
 {
-    /// <summary>Verify the original control sequence before the host can cache a model response.</summary>
+    // A plan belongs to one coroutine. Retries reuse the same source, terms and dialogue snapshot.
     internal sealed class GameText
     {
-        // XUnity templates, composite format arguments, printf arguments and Unity rich text.
-        private static readonly Regex Token = new Regex(
-            @"\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z|⟦S\d+⟧" +
-            @"|\{[a-zA-Z_0-9]+(?:,-?\d+)?(?::[^{}\r\n]+)?\}" +
-            @"|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sdifuxX]|%\d+" +
-            @"|<(?i:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient)\b|#[0-9a-f]{3,8})[^<>\r\n]*>",
-            RegexOptions.CultureInvariant);
-        private static readonly Regex Marker = new Regex(@"⟦S(\d+)⟧");
-        private static readonly Regex LineBreak = new Regex(@"\r\n?|\n");
-        private readonly string _source;
-        private readonly List<string> _tokens = new List<string>();
-        private List<string> _masked;
+        private static readonly Regex Marker = new Regex(@"⟦S[0-9]+⟧");
+        private static readonly Regex Prose = new Regex(@"[\p{L}\p{N}]");
+        private readonly string _source, _terms;
+        private readonly List<GameSyntax.Part> _parts;
+        private readonly List<TermIndex.Hit> _locks = new List<TermIndex.Hit>();
+        private readonly Dictionary<string, string> _mapped = new Dictionary<string, string>();
+        private List<GameSyntax.Part> _expected;
+        internal bool Protected { get; private set; }
+        internal string Request { get; private set; }
+        internal string Hints { get; private set; }
+        internal bool Broken => Protected && _parts.Exists(p => p.Type == GameSyntax.Kind.Broken);
+        internal bool Local => Protected && _expected.Count != 0 &&
+            !Prose.IsMatch(GameSyntax.Visible(Request, _expected));
 
-        internal GameText(string source)
+        internal GameText(string source, bool protect, TermIndex dict, string full)
         {
             _source = source;
-            foreach (Match m in Token.Matches(source)) _tokens.Add(m.Value);
-        }
-
-        private static bool IsBreak(string token) => token[0] == '\n' || token[0] == '\r';
-
-        // Only retry with markers after an actual mismatch. Keep original line boundaries.
-        internal string MaskForRetry()
-        {
-            if (_source.Contains("⟦S")) return _source;
-            _masked = new List<string>();
-            return Token.Replace(_source, match =>
+            _parts = GameSyntax.Scan(source);
+            var hints = new List<string>();
+            var seen = new HashSet<string>();
+            foreach (var match in dict.Matches(source, _parts))
             {
-                if (IsBreak(match.Value)) return match.Value;
-                string marker = "⟦S" + _masked.Count.ToString(CultureInfo.InvariantCulture) + "⟧";
-                _masked.Add(match.Value);
-                return marker;
-            });
-        }
-
-        internal bool TryRestore(ref string output)
-        {
-            if (_masked != null)
-            {
-                int next = 0;
-                bool valid = true;
-                output = Marker.Replace(output, match =>
-                {
-                    if (next >= _masked.Count || match.Groups[1].Value != next.ToString(CultureInfo.InvariantCulture))
-                    {
-                        valid = false;
-                        return "";
-                    }
-                    return _masked[next++];
-                });
-                if (!valid || next != _masked.Count || output.Contains("⟦S")) return false;
+                if (match.Value.Locked) _locks.Add(match);
+                else if (full == null && seen.Add(match.Value.Key)) hints.Add(match.Value.Hint);
             }
+            Protected = protect || _locks.Count != 0;
+            _terms = full ?? string.Join("\n", hints.ToArray());
+            Prepare(false);
+        }
 
-            int index = 0;
+        // First hide code, icons and exact names. On a formatting retry hide simple tags as well.
+        internal void Prepare(bool retry)
+        {
+            Hints = _terms;
+            Request = _source;
+            _expected = _parts;
+            _mapped.Clear();
+            if (!Protected || Broken) return;
+            var reserved = new HashSet<string>();
+            foreach (Match m in Marker.Matches(_source)) reserved.Add(m.Value);
+            var body = new StringBuilder();
+            var hints = new StringBuilder(_terms);
+            int p = 0, t = 0, start = 0, id = 0;
+            while (p < _parts.Count || t < _locks.Count)
+            {
+                bool name = t < _locks.Count && (p == _parts.Count || _locks[t].Start < _parts[p].Index);
+                int from, end;
+                string value, note = "";
+                if (name)
+                {
+                    var hit = _locks[t++];
+                    from = hit.Start;
+                    end = hit.End;
+                    value = hit.Value.Target;
+                    note = " #专名 " + value + (hit.Value.Note.Length > 0 ? " " + hit.Value.Note : "");
+                }
+                else
+                {
+                    var part = _parts[p++];
+                    if (part.Type == GameSyntax.Kind.Break || (!retry && part.Type == GameSyntax.Kind.Control)) continue;
+                    from = part.Index;
+                    end = part.End;
+                    value = part.Value;
+                }
+                string key;
+                do { key = "⟦S" + (id++).ToString(CultureInfo.InvariantCulture) + "⟧"; } while (reserved.Contains(key));
+                _mapped.Add(key, value);
+                body.Append(_source, start, from - start).Append(key);
+                if (hints.Length != 0) hints.Append('\n');
+                hints.Append(key).Append("->").Append(key).Append(note);
+                start = end;
+            }
+            if (_mapped.Count == 0) return;
+            Request = body.Append(_source, start, _source.Length - start).ToString();
+            _expected = GameSyntax.Scan(Request);
+            Hints = hints.ToString();
+        }
+
+        private static bool SameShape(string original, List<GameSyntax.Part> expected, ref string output)
+        {
+            var actual = GameSyntax.Scan(output);
+            if (actual.Count != expected.Count) return false;
             int start = 0;
             StringBuilder corrected = null;
-            foreach (Match match in Token.Matches(output))
+            for (int i = 0; i < actual.Count; ++i)
             {
-                if (index >= _tokens.Count) return false;
-                var original = _tokens[index++];
-                if (original == match.Value) continue;
-                if (!IsBreak(original) || !IsBreak(match.Value)) return false;
+                var part = actual[i];
+                if (part.Type == GameSyntax.Kind.Broken) return false;
+                if (part.Value == expected[i].Value) continue;
+                if (part.Type != GameSyntax.Kind.Break || expected[i].Type != GameSyntax.Kind.Break) return false;
                 if (corrected == null) corrected = new StringBuilder();
-                corrected.Append(output, start, match.Index - start).Append(original);
-                start = match.Index + match.Length;
+                corrected.Append(output, start, part.Index - start).Append(expected[i].Value);
+                start = part.End;
             }
-            if (index != _tokens.Count) return false;
             if (corrected != null) output = corrected.Append(output, start, output.Length - start).ToString();
-            if (LineBreak.IsMatch(_source))
+            if (GameSyntax.LineBreak.IsMatch(original))
             {
-                var sourceLines = LineBreak.Split(_source);
-                var outputLines = LineBreak.Split(output);
-                if (sourceLines.Length != outputLines.Length) return false;
-                for (int i = 0; i < sourceLines.Length; ++i)
-                    if ((sourceLines[i].Trim().Length == 0) != (outputLines[i].Trim().Length == 0)) return false;
+                var before = GameSyntax.LineBreak.Split(original);
+                var after = GameSyntax.LineBreak.Split(output);
+                if (before.Length != after.Length) return false;
+                for (int i = 0; i < before.Length; ++i)
+                    if ((before[i].Trim().Length == 0) != (after[i].Trim().Length == 0)) return false;
             }
             return true;
         }
 
-        // Converting the contents of a link, sprite name or format string could break the game.
-        internal static string ToTraditional(string output)
+        internal bool TryRestore(ref string output, out string masked)
+        {
+            masked = output;
+            if (!Protected) return true;
+            if (Broken || !SameShape(Request, _expected, ref output)) return false;
+            masked = output;
+            if (_mapped.Count == 0) return true;
+            int count = 0;
+            output = Marker.Replace(output, m =>
+            {
+                string restored;
+                if (!_mapped.TryGetValue(m.Value, out restored)) return m.Value;
+                ++count;
+                return restored;
+            });
+            return count == _mapped.Count && SameShape(_source, _parts, ref output);
+        }
+
+        // Do not convert script identifiers, sprite names, format arguments or manually locked names.
+        internal string Traditional(string masked)
         {
             var text = new StringBuilder();
             int start = 0;
-            foreach (Match m in Token.Matches(output))
+            foreach (var part in GameSyntax.Scan(masked))
             {
-                if (m.Index > start) text.Append(TranslationHelper.ToTraditional(output.Substring(start, m.Index - start)));
-                text.Append(m.Value);
-                start = m.Index + m.Length;
+                if (part.Index > start) text.Append(TranslationHelper.ToTraditional(masked.Substring(start, part.Index - start)));
+                string restored;
+                text.Append(_mapped.TryGetValue(part.Value, out restored) ? restored : part.Value);
+                start = part.End;
             }
-            if (start < output.Length) text.Append(TranslationHelper.ToTraditional(output.Substring(start)));
+            if (start < masked.Length) text.Append(TranslationHelper.ToTraditional(masked.Substring(start)));
             return text.ToString();
         }
     }

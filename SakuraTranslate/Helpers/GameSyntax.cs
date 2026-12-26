@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SakuraTranslate.Helpers
+{
+    // Scan only. The plugin never evaluates an expression or deserializes a script.
+    internal static class GameSyntax
+    {
+        internal enum Kind { Control, Literal, Break, Broken }
+        internal sealed class Part
+        {
+            internal readonly int Index, End;
+            internal readonly string Value;
+            internal readonly Kind Type;
+
+            internal Part(string text, int index, int end, Kind kind)
+            {
+                Index = index;
+                End = end;
+                Value = text.Substring(index, end - index);
+                Type = kind;
+            }
+        }
+
+        internal static readonly Regex LineBreak = new Regex(@"\r\n?|\n");
+        internal static readonly Regex Japanese = new Regex(@"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]");
+        private static readonly Regex Resource = new Regex(
+            @"(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:png|jpg|jpeg|bmp|gif|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|wav|mp3|ogg|m4a|ttf|otf|mp4|json|asset|prefab|unity|bundle)$",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex Atom = new Regex(
+            @"\G(?:控制符【[0-9]+】|⟦[SM][0-9]+⟧|\{\{[A-Za-z_0-9.:-]+\}\}|ZM[A-Z]Z|" +
+            @"\{[A-Za-z0-9_]+(?:,-?[0-9]+)?(?::[^{}\r\n]+)?\}|%%|%(?:[0-9]+\$)?[-+0]?[0-9]*(?:\.[0-9]+)?[sSdDifFuxX]|%[0-9]+)");
+        private static readonly Regex Escape = new Regex(@"\G[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])");
+        private static readonly Regex Call = new Regex(@"\G\$?[A-Za-z_][A-Za-z_0-9]*(?:(?:\?\.|\.)[A-Za-z_][A-Za-z_0-9]*)*(?=\(|\[)");
+        private static readonly Regex Member = new Regex(@"\G(?:\?\.|\.)[A-Za-z_$][A-Za-z0-9_$]*");
+        private static readonly Regex Tag = new Regex(
+            @"\G<(?:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|#[0-9a-f]{3,8}>)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Symbol = new Regex(@"\G(?:[♡♥❤⭐♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽]|\ud83d[\udc93\udc95-\udc98\udc9d\udc9e])[\ufe0e\ufe0f]?");
+        private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$]*\s*\(|(?:let|const|var|return|function)\b)|=>",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private const string Quotes = "'\"`";
+        private static readonly char[] OpaqueArgument = "\\[(`$\"'".ToCharArray();
+        private static readonly char[] OpaqueTag = "`\\'\"".ToCharArray();
+
+        internal static bool Word(char c) => c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' ||
+            c >= '0' && c <= '9' || c == '_';
+
+        private static char Closing(char c) => c == '(' ? ')' : c == '[' ? ']' : c == '{' ? '}' : c == '<' ? '>' : c;
+
+        // Iterative stack handles quoted delimiters, comments and templates nested in interpolation.
+        private static int BalancedEnd(string s, int start)
+        {
+            var stack = new Stack<char>();
+            stack.Push(Closing(s[start]));
+            int i = start + 1;
+            while (i < s.Length)
+            {
+                char c = s[i++], top = stack.Peek(), next = i < s.Length ? s[i] : '\0';
+                if (c == '\\' && (Quotes.IndexOf(top) >= 0 || (Quotes + "\\{}[]()<>").IndexOf(next) >= 0)) ++i;
+                else if (c == top)
+                {
+                    stack.Pop();
+                    if (stack.Count == 0) return i;
+                }
+                else if (Quotes.IndexOf(top) >= 0)
+                {
+                    if (top == '`' && c == '$' && next == '{') { stack.Push('}'); ++i; }
+                }
+                else if (Quotes.IndexOf(c) >= 0) stack.Push(c);
+                else if ("([{".IndexOf(c) >= 0) stack.Push(Closing(c));
+                else if (top != '>' && ")]}".IndexOf(c) >= 0) return -1;
+                else if (top != '>' && c == '/' && next == '*')
+                {
+                    int close = s.IndexOf("*/", i + 1, StringComparison.Ordinal);
+                    if (close < 0) return -1;
+                    i = close + 2;
+                }
+                else if (top != '>' && c == '/' && next == '/')
+                    while (i < s.Length && s[i] != '\n' && s[i] != '\r') ++i;
+            }
+            return -1;
+        }
+
+        private static int CallEnd(string text, int i)
+        {
+            var head = Call.Match(text, i);
+            if (!head.Success || (text[i + head.Length] == '[' && text[i] != '$')) return 0;
+            i += head.Length;
+            while (i > 0 && i < text.Length)
+            {
+                if (text[i] == '(' || text[i] == '[') i = BalancedEnd(text, i);
+                else
+                {
+                    var member = Member.Match(text, i);
+                    if (!member.Success) break;
+                    i += member.Length;
+                }
+            }
+            return i;
+        }
+
+        internal static List<Part> Scan(string text)
+        {
+            int i = 0, templateEnd = -1;
+            var parts = new List<Part>();
+            while (i < text.Length)
+            {
+                int start = i;
+                var kind = Kind.Control;
+                char c = text[i], next = i + 1 < text.Length ? text[i + 1] : '\0';
+                if (i == 0 || text[i - 1] == '\r' || text[i - 1] == '\n')
+                {
+                    var br = LineBreak.Match(text, i);
+                    int end = br.Success ? br.Index : text.Length;
+                    if (end > i && Resource.IsMatch(text.Substring(i, end - i).Trim()))
+                    {
+                        parts.Add(new Part(text, i, end, Kind.Literal));
+                        i = end;
+                        continue;
+                    }
+                }
+                if (c == '\r' || c == '\n')
+                {
+                    kind = Kind.Break;
+                    i += c == '\r' && next == '\n' ? 2 : 1;
+                }
+                else if (c == '`')
+                {
+                    kind = Kind.Literal;
+                    if (i == templateEnd) ++i;
+                    else if (next == '`' && i + 2 < text.Length && text[i + 2] == '`')
+                    {
+                        int close = text.IndexOf("```", i + 3, StringComparison.Ordinal);
+                        i = close < 0 ? -1 : close + 3;
+                    }
+                    else
+                    {
+                        int end = BalancedEnd(text, i);
+                        if (end > 0)
+                        {
+                            var raw = text.Substring(i + 1, end - i - 2);
+                            if (Japanese.IsMatch(raw) && !Code.IsMatch(raw))
+                            {
+                                templateEnd = end - 1;
+                                end = i + 1;
+                            }
+                        }
+                        i = end;
+                    }
+                }
+                else if ((c == '$' || c == '#' || c == '%') && next == '{')
+                {
+                    kind = Kind.Literal;
+                    i = BalancedEnd(text, i + 1);
+                }
+                else if ("\\\x1b¥￥".IndexOf(c) >= 0)
+                {
+                    i += Escape.Match(text, i).Length;
+                    if (i > start && i < text.Length && "[<(".IndexOf(text[i]) >= 0 && char.IsLetterOrDigit(text[i - 1]))
+                    {
+                        int end = BalancedEnd(text, i);
+                        if (end > 0 && text.IndexOfAny(OpaqueArgument, i + 1, end - i - 2) >= 0) kind = Kind.Literal;
+                        i = end;
+                    }
+                    else if (i > start && text[i - 1] == '`') kind = Kind.Literal;
+                }
+                else if (c == '<' && Tag.IsMatch(text, i))
+                {
+                    i = BalancedEnd(text, i);
+                    if (i > start && (text.IndexOfAny(OpaqueTag, start, i - start) >= 0 ||
+                        text.Substring(start, i - start).Contains("${"))) kind = Kind.Literal;
+                }
+                else if ("{%控⟦Z".IndexOf(c) >= 0)
+                {
+                    i += Atom.Match(text, i).Length;
+                    if (c == '控' || c == '⟦') kind = Kind.Literal;
+                }
+                if (i == start && (c == '$' || (Word(c) && !char.IsDigit(c) && (i == 0 ||
+                    !Word(text[i - 1]) && ".$".IndexOf(text[i - 1]) < 0))))
+                {
+                    int end = CallEnd(text, i);
+                    if (end != 0) { i = end; kind = Kind.Literal; }
+                }
+                if (i == start)
+                {
+                    kind = Kind.Literal;
+                    i += Symbol.Match(text, i).Length;
+                    if (i == start) { ++i; continue; }
+                }
+                if (i < 0) { i = text.Length; kind = Kind.Broken; }
+                parts.Add(new Part(text, start, i, kind));
+            }
+            return parts;
+        }
+
+        internal static string Visible(string text, List<Part> parts)
+        {
+            if (parts.Count == 0) return text;
+            var result = new StringBuilder();
+            int start = 0;
+            foreach (Part p in parts)
+            {
+                result.Append(text, start, p.Index - start);
+                if (p.Type != Kind.Break) result.Append(' ');
+                foreach (Match line in LineBreak.Matches(p.Value)) result.Append(line.Value);
+                start = p.End;
+            }
+            return result.Append(text, start, text.Length - start).ToString();
+        }
+    }
+}

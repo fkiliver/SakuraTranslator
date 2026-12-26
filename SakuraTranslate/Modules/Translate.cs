@@ -76,11 +76,25 @@ namespace SakuraTranslate
         {
             var source = context.UntranslatedText;
             var timer = Stopwatch.StartNew();
-            var format = _protectGameText ? new GameText(source) : null;
-            var requestText = source;
+            var format = new GameText(source, _protectGameText, _dict, _fullDictStr);
+            if (format.Broken)
+            {
+                context.Fail("Sakura: Unclosed game expression or backtick. Check the source text.");
+                yield break;
+            }
+            var turn = _dialogue.Begin(source, System.DateTime.UtcNow);
+            if (format.Local)
+            {
+                string local = format.Request;
+                if (format.TryRestore(ref local, out var localMasked))
+                    context.Complete(_traditionalChinese ? format.Traditional(localMasked) : local);
+                else context.Fail("Sakura: Game text mismatch in local glossary.");
+                yield break;
+            }
             for (int attempt = 0; ; attempt++)
             {
-                var json = MakeRequestJson(requestText, attempt * 0.2);
+                var requestText = format.Request;
+                var json = MakeRequestJson(requestText, format.Hints, turn.Previous, attempt * 0.2);
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
                 if (remaining <= 0)
                 {
@@ -111,18 +125,18 @@ namespace SakuraTranslate
                     context.Fail("Sakura: truncated or empty translation. Increase the token budget.");
                     yield break;
                 }
-                if (format != null && !format.TryRestore(ref output))
+                if (!format.TryRestore(ref output, out var masked))
                 {
                     if (_fixDegeneration && attempt < DEGENERATION_MAX_RETRIES)
                     {
-                        requestText = format.MaskForRetry();
+                        format.Prepare(true);
                         continue;
                     }
                     context.Fail("Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.");
                     yield break;
                 }
-                Remember(source, output);
-                if (_traditionalChinese) output = format == null ? TranslationHelper.ToTraditional(output) : GameText.ToTraditional(output);
+                _dialogue.Complete(turn, output);
+                if (_traditionalChinese) output = format.Traditional(masked);
                 if (_debug) XuaLogger.AutoTranslator.Debug($"Sakura: {_modelType}, {source.Length} -> {output.Length} chars, {timer.ElapsedMilliseconds} ms, retries={attempt}");
                 context.Complete(output);
                 yield break;

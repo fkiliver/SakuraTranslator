@@ -57,21 +57,22 @@ const Inspection = (() => {
     return {rows:unique,skipped:skipped+rows.length-unique.length};
   }
 
-  // Mirror the runtime checks in GameText.cs. Preserve case-sensitive values and token order.
-  const tokens = /\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z|⟦S\d+⟧|\{[a-zA-Z_0-9]+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sdifuxX]|%\d+|<[^<>\r\n]+>/g;
-  const rich = /^<(?:\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient)\b|#[0-9a-f]{3,8})/i;
-  const controls = s => (s.match(tokens) || []).filter(t => !t.startsWith('<') || rich.test(t));
-  function audit(source,text) {
+  const syntax = typeof module === 'undefined' ? GameSyntax : require('./game-text.js');
+  function audit(source,text,lookup) {
     const errors = [], hints = [];
-    const left = controls(source), right = controls(text);
+    const src = syntax.scan(source), dst = syntax.scan(text);
+    const left = src.controls, right = dst.controls;
     if (!text.trim()) errors.push('译文为空');
     if (/<\/?think>|\0/i.test(text)) errors.push('异常输出');
+    if (src.broken || dst.broken) errors.push('未闭合的反引号、变量或调用');
     const split = /\r\n?|\n/;
     const blank = s => s.split(split).map(line => line.trim() ? '1' : '0').join('');
     if (left.length !== right.length || left.some((c,i) => c !== right[i]) ||
         (split.test(source) && blank(source) !== blank(text))) errors.push('占位符、标签或换行变化');
-    if (text === source) hints.push('原译相同');
-    else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(text.replace(tokens,''))) hints.push('残留假名');
+    if (text === source && src.plain.trim()) hints.push('原译相同');
+    else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(dst.plain)) hints.push('残留假名');
+    const missing = syntax.missed(src,dst,lookup);
+    if (missing) hints.push('术语未命中 · '+ missing.join(' → '));
     return {errors,hints};
   }
   function restoreLines(source,text) {
@@ -143,7 +144,9 @@ const Inspection = (() => {
     [/Sakura:\s*Game text mismatch/i,
       '保护规则拦截了译文','模型改变了标签、占位符或换行。可启用异常重试，必要时手工校对这句。'],
     [/Sakura:.*history requires/i,
-      '对白历史已停用','保持单并发，并选择 GalTransl 3 或 4、Sakura 2 模板。'],
+      '对白历史已停用','选择 GalTransl 3 或 4、Sakura 2 模板。单并发可以等到紧邻的上一句。'],
+    [/Sakura:.*Unclosed game expression/i,
+      '原文调用未闭合','检查反引号、括号和参数引号是否成对。确认文本没有被游戏拆成两段。'],
     [/Sakura:.*invalid Dict/i,
       '术语表未加载','在术语表中检查 JSON 格式和重复项，然后重新导出 INI。'],
     [/(?:failed to load|could not load|badimageformatexception|typeloadexception).*(?:SakuraTranslate|XUnity)|(?:SakuraTranslate|XUnity).*(?:failed to load|could not load|badimageformatexception|typeloadexception)/i,

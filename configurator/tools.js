@@ -19,7 +19,10 @@
     title.textContent = modes[name][0];
     caption.replaceChildren(modes[name][1],document.createElement('br'),modes[name][2]);
     if (name === 'config') update();
-    else notice('');
+    else {
+      notice('');
+      if (name === 'proof') refreshDictionary();
+    }
   }
   document.querySelectorAll('[data-mode]').forEach(btn => btn.onclick = () => switchMode(btn.dataset.mode));
   $('backToConfig').onclick = () => switchMode('config');
@@ -46,6 +49,22 @@
   let rows = [], page = 0, skipped = 0, demo = false, unsaved = false;
   let changed = 0, alerts = 0, blocked = 0;
   const size = 25;
+  let dictionary = '', lookup, termError = '';
+  function refreshDictionary() {
+    let raw = '';
+    termError = '';
+    try {
+      if ($('DictMode').value !== 'None') raw = values().Sakura.Dict;
+    } catch (error) {
+      termError = '未启用术语检查。' + error.message;
+      notice(termError);
+    }
+    if (raw === dictionary) return;
+    dictionary = raw;
+    lookup = raw ? GameSyntax.dictionary(JSON.parse(raw)) : null;
+    for (const row of rows) check(row);
+    if (rows.length) { page = 0; render(); }
+  }
   function loadCache(text,sample) {
     const parsed = Inspection.parseCache(text);
     if (unsaved && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
@@ -60,12 +79,12 @@
     $('proofIntro').hidden = true;
     $('proofTable').hidden = false;
     $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : '本地译文';
-    notice('');
+    notice(termError);
     render();
   }
   function check(row) {
     if (row.audit) count(row,-1);
-    row.audit = Inspection.audit(row.source,row.text);
+    row.audit = Inspection.audit(row.source,row.text,lookup);
     row.modified = row.original !== row.text;
     count(row,1);
   }

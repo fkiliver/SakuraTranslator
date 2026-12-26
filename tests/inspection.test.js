@@ -95,3 +95,22 @@ test('aggregate log signatures without retaining raw text, names, addresses or c
   assert.equal(diagnose('Sakura: Responses incomplete. Check the token budget including reasoning.').findings[0].title,'Responses 输出未完成');
   assert.equal(diagnose('System.UriFormatException: Invalid URI: Invalid port specified.').findings[0].title,'模型地址格式有误');
 });
+
+const syntax = require('../configurator/game-text.js');
+
+test('shared corpus keeps nested code opaque and display text editable', () => {
+  for (const [source,expected] of require('./game-syntax.json')) {
+    const result = syntax.scan(source);
+    assert.equal(result.broken,false,source);
+    assert.deepEqual(result.controls.filter(s=>!/^[\r\n]/.test(s)),expected,source);
+  }
+  assert.equal(syntax.scan('月${fn(2)').broken,true);
+});
+test('term matching skips calls, selects longest names and counts pins', () => {
+  const lookup = syntax.dictionary({'星':'星星','星乃':['星野','女主角','lock'],'ミカ':'美嘉','HP':'体力'});
+  const input = syntax.scan('星乃と星乃とﾐｶとPHP${fn("星")}');
+  assert.deepEqual(lookup(input).map(x=>x[0]),['星乃','星乃','ミカ']);
+  assert.deepEqual(syntax.missed(input,syntax.scan('星野和美嘉'),lookup),['星乃','星野']);
+  assert.equal(syntax.missed(input,syntax.scan('星野和星野和美嘉'),lookup),null);
+  assert.throws(()=>syntax.validate('星乃',['${fn()}','','lock']));
+});

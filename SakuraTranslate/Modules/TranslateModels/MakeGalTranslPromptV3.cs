@@ -6,11 +6,11 @@ namespace SakuraTranslate
 {
     public partial class SakuraTranslateEndpoint : ITranslateEndpoint
     {
-        private string MakeGalTranslPromptV3(string originalText, double frequencyPenalty = 0)
+        private string MakeGalTranslPromptV3(string originalText, string dictStr,
+            List<KeyValuePair<string, string>> dialogue, double frequencyPenalty)
         {
-            var dictStr = GetDictStr(originalText);
             var previous = new List<string>();
-            foreach (var pair in DialogueFor(originalText)) previous.Add(pair.Value);
+            foreach (var pair in dialogue) previous.Add(pair.Value);
             var history = previous.Count == 0 ? "" : "历史翻译：" + string.Join("\n", previous.ToArray()) + "\n\n";
             return MakeRequestStr(new List<PromptMessage>
             {

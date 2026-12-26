@@ -7,6 +7,7 @@
 <title>Sakura Translator · 配置助手</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tools.css">
+<script defer src="game-text.js"></script>
 <script defer src="ini.js"></script><script defer src="inspection.js"></script>
 <script defer src="model-profile.js"></script>
 <script defer src="app.js"></script><script defer src="tools.js"></script>
@@ -80,14 +81,17 @@
           <label>并发请求数<input id="MaxConcurrency" type="number" min="1" max="128" value="1" required></label>
           <label>请求超时（秒）<input id="RequestTimeoutSeconds" type="number" min="1" max="120" value="60" required></label>
           <label>对白历史（句）<input id="HistorySize" type="number" min="0" max="10" value="0" required></label>
+          <label>上文选择<select id="HistoryMode"><option value="Smart">智能剧情</option><option value="Dialogue">仅引号对白</option></select></label>
+          <label>原译合计字符上限<input id="HistoryChars" type="number" min="16" max="32768" value="1024" required></label>
+          <label>忘记上文（秒）<input id="HistoryTimeoutSeconds" type="number" min="1" max="3600" value="120" required></label>
           <label>输出长度模式<select id="MaxTokensMode"><option value="Static">固定上限</option><option value="Dynamic">按原文长度计算</option></select></label>
           <label>固定上限（tokens）<input id="StaticMaxTokens" type="number" min="1" max="1048576" value="512" required></label>
           <label>动态倍数<input id="DynamicMaxTokensMultiplier" type="number" min="0.01" max="100" step="any" value="1.5" required></label>
           <label>温度 <small>Temperature</small><input id="TemperatureOverride" placeholder="模型默认值" type="number" min="0" max="2" step="any"></label>
           <label>核采样 <small>Top P</small><input id="TopPOverride" placeholder="模型默认值" type="number" min="0" max="1" step="any"></label>
         </div>
-        <p class="hint">对白历史只用于单并发的 Sakura 2 和 GalTransl 3 / 4。仅记录带「」或『』的对白。</p>
-        <label class="toggle"><span>保护游戏文本<small>检查占位符、富文本标签和换行，拦截损坏的译文</small></span><input id="ProtectGameText" type="checkbox" checked></label>
+        <p class="hint">Sakura 2 和 GalTransl 3 / 4 可带入已完成的上文。填 0 关闭。智能剧情会保留旁白、跳过菜单，遇章节标记清空。单并发能等到紧邻的上一句。</p>
+        <label class="toggle"><span>保护游戏文本<small>保留反引号、嵌套调用、符号、标签和换行。纯代码不请求模型。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
         <label class="toggle"><span>异常时重试一次<small>适用于截断或游戏文本校验失败，最多额外请求一次</small></span><input id="FixDegeneration" type="checkbox" checked></label>
         <label class="toggle">缩短请求延迟至 0.1 秒<input id="EnableShortDelay" type="checkbox"></label>
         <label class="toggle">关闭 XUnity 频率检查<input id="DisableSpamChecks" type="checkbox"></label>
@@ -99,7 +103,7 @@
         <input type="file" id="termFile" accept=".json" hidden>
         <div id="rows"></div>
         <button type="button" id="add">＋ 添加词条</button>
-        <p class="hint">JSON 词表可与 RPGMaker 翻译工作台共用。Sakura 0.9 不使用术语表。</p>
+        <p class="hint">开启词表后，锁定的角色名或道具名会按指定译名还原。重叠时优先长词，脚本参数不匹配。普通词条只作提示，Sakura 0.9 仅支持锁定。JSON 词表可与 RPGMaker 工作台共用。</p>
       </div>
     </form>
   </section>

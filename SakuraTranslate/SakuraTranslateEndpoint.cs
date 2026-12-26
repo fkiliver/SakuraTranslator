@@ -1,5 +1,5 @@
 ﻿using SakuraTranslate.Models;
-using System.Collections.Generic;
+using SakuraTranslate.Helpers;
 using XUnity.AutoTranslator.Plugin.Core.Endpoints;
 
 namespace SakuraTranslate
@@ -18,16 +18,14 @@ namespace SakuraTranslate
         private int _timeoutSeconds;
         private bool _traditionalChinese;
         private bool _protectGameText;
-        private int _historySize;
-        private readonly Queue<KeyValuePair<string, string>> _dialogue = new Queue<KeyValuePair<string, string>>();
-        private System.DateTime _lastDialogue;
+        private DialogueHistory _dialogue;
         private string _modelName;
         private string _modelVersion;
         private MaxTokensMode _maxTokensMode;
         private int _staticMaxTokens;
         private double _dynamicMaxTokensMultiplier;
         private DictMode _dictMode;
-        private Dictionary<string, List<string>> _dict;
+        private TermIndex _dict;
         private bool _fixDegeneration;
         private int _maxConcurrency;
         private bool _enableShortDelay;
