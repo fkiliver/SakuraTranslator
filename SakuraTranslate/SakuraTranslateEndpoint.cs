@@ -16,6 +16,7 @@ namespace SakuraTranslate
         private string _apiKey;
         private int _timeoutSeconds;
         private bool _traditionalChinese;
+        private bool _protectGameText;
         private int _historySize;
         private readonly Queue<KeyValuePair<string, string>> _dialogue = new Queue<KeyValuePair<string, string>>();
         private System.DateTime _lastDialogue;

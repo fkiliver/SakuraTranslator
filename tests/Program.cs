@@ -139,6 +139,48 @@ void TraditionalChinese()
     Check(host.Request.User.Contains("历史翻译：「汉字」"), "Output conversion changed the model's dialogue history");
 }
 
+void GameTextChecks()
+{
+    var settings = new Dictionary<string,string> { ["ProtectGameText"] = "True", ["ModelName"] = "GalTransl",
+        ["ModelVersion"] = "4", ["HistorySize"] = "2" };
+    var endpoint = host.Create(settings);
+    const string source = "「<color=#ff0>勇者{{A}}</color>は{0:N0}円」";
+    const string target = "「<color=#ff0>勇者{{A}}</color>有{0:N0}元」";
+    Success(endpoint, source, target);
+    var windows = host.Run(endpoint, "一\r\n二\n三", Reply.Text("壹\n贰\r叁"));
+    Check(windows.Output == "壹\r\n贰\n叁", "Preserve per-line separators");
+    foreach (var pair in new[] {
+        ("{0}と{1}", "{1}和{0}"), ("{0}{0}人", "{0}个人"), ("猫", "<color=red>猫</color>"),
+        ("<size=30>薬草</size>", "<size=40>草药</size>"), ("「{{A}}の剣」", "「他的剑」"),
+        ("ZMCZの鍵", "钥匙"), ("<sprite name=\"花\">", "花"), ("命 %1$d", "生命 %d"),
+        ("一\n二", "壹贰"), (@"朝\n夜", "早晚"), ("「⟦S0⟧{0}」","「⟦S0⟧」")
+    })
+    {
+        var rejected = host.Run(endpoint, pair.Item1, Reply.Text(pair.Item2));
+        Check(rejected.Output == null && rejected.Error?.Contains("Game text mismatch") == true, "Unsafe translation cached");
+    }
+    Success(endpoint,"「次」","「下一句」");
+    Check(!host.Request.User.Contains("他的剑") && host.Request.User.Contains(target), "Failed check leaked into history");
+    settings["FixDegeneration"] = "True";
+    endpoint = host.Create(settings);
+    var retried = host.Run(endpoint, source, Reply.Text("「勇者」"), Reply.Text("「⟦S0⟧勇者⟦S1⟧⟦S2⟧有⟦S3⟧元」"));
+    Check(retried.Output == target && host.Requests.Length == 2, "Formatting retry did not restore controls");
+    Check(host.Requests[1].User.EndsWith("「⟦S0⟧勇者⟦S1⟧⟦S2⟧は⟦S3⟧円」"), "Unexpected masking");
+    foreach (var bad in new[] {"「⟦S1⟧⟦S0⟧」","「⟦S0⟧」","「⟦S0⟧⟦S1⟧⟦S1⟧」","「⟦S0⟧⟦S1⟧{2}」"})
+    {
+        var failed = host.Run(endpoint, "「{0}の{1}」", Reply.Text("无格式"), Reply.Text(bad));
+        Check(failed.Output == null && host.Requests.Length == 2 && failed.Error != null, "Damaged marker accepted");
+    }
+    if (OperatingSystem.IsWindows())
+    {
+        settings["TraditionalChinese"] = "True";
+        endpoint = host.Create(settings);
+        var result = host.Run(endpoint,"<link=\"汉字\">漢字</link>",Reply.Text("<link=\"汉字\">汉字</link>"));
+        Check(result.Output == "<link=\"汉字\">漢字</link>", "Traditional mapping changed a link ID");
+    }
+    Success(host.Create(new()),"猫{0}","小猫"); // old unprotected INI
+}
+
 void Timeout()
 {
     var endpoint = host.Create(new() { ["RequestTimeoutSeconds"] = "1" });
@@ -149,7 +191,8 @@ void Timeout()
 foreach (var (name, test) in new (string, Action)[] {
     (nameof(ModelAliases), ModelAliases), (nameof(GalTransl), GalTransl),
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
-    (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings) })
+    (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
+    (nameof(GameTextChecks), GameTextChecks) })
 {
     test();
     Console.WriteLine($"PASS {name}");

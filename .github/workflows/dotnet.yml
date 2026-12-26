@@ -33,7 +33,8 @@ jobs:
       - name: Check offline configurator
         run: |
           node --check configurator/app.js
-          node --test tests/ini.test.js
+          node --check configurator/tools.js
+          node --test tests/ini.test.js tests/inspection.test.js
       - name: Package
         run: |
           New-Item -ItemType Directory -Path dist/Mono,dist/IL2CPP -Force

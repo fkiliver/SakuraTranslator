@@ -74,6 +74,7 @@ namespace SakuraTranslate
             _fullDictStr = GetDictStr(_dict);
 
             _fixDegeneration = Flag("FixDegeneration");
+            _protectGameText = Flag("ProtectGameText");
             _maxConcurrency = Number("MaxConcurrency", 1, 1, 128);
             if (_maxConcurrency > ServicePointManager.DefaultConnectionLimit)
                 ServicePointManager.DefaultConnectionLimit = _maxConcurrency;

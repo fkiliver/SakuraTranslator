@@ -38,9 +38,11 @@ namespace SakuraTranslate
         {
             var source = context.UntranslatedText;
             var timer = Stopwatch.StartNew();
+            var format = _protectGameText ? new GameText(source) : null;
+            var requestText = source;
             for (int attempt = 0; ; attempt++)
             {
-                var json = MakeRequestJson(source, attempt * 0.2);
+                var json = MakeRequestJson(requestText, attempt * 0.2);
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
                 if (remaining <= 0)
                 {
@@ -55,7 +57,7 @@ namespace SakuraTranslate
                     yield break;
                 }
                 bool truncated;
-                var output = ParseReply(request.Response, GetMaxTokens(source), out truncated);
+                var output = ParseReply(request.Response, GetMaxTokens(requestText), out truncated);
                 if (output == null)
                 {
                     context.Fail("Sakura: expected plain choices[0].message.content. Use /v1/chat/completions without streaming or thinking tags.");
@@ -68,8 +70,18 @@ namespace SakuraTranslate
                     context.Fail("Sakura: truncated or empty translation. Increase the token budget.");
                     yield break;
                 }
+                if (format != null && !format.TryRestore(ref output))
+                {
+                    if (_fixDegeneration && attempt < DEGENERATION_MAX_RETRIES)
+                    {
+                        requestText = format.MaskForRetry();
+                        continue;
+                    }
+                    context.Fail("Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.");
+                    yield break;
+                }
                 Remember(source, output);
-                if (_traditionalChinese) output = TranslationHelper.ToTraditional(output);
+                if (_traditionalChinese) output = format == null ? TranslationHelper.ToTraditional(output) : GameText.ToTraditional(output);
                 if (_debug) XuaLogger.AutoTranslator.Debug($"Sakura: {_modelType}, {source.Length} -> {output.Length} chars, {timer.ElapsedMilliseconds} ms, retries={attempt}");
                 context.Complete(output);
                 yield break;

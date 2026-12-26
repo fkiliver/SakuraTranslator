@@ -126,7 +126,8 @@ function load(text, name) {
   }
   profile.value = option.value;
   for (const el of fields) {
-    const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' : el.id === 'FixDegeneration' ? 'False' : el.value);
+    const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' :
+      ['FixDegeneration','ProtectGameText'].includes(el.id) ? 'False' : el.value);
     if (el.type === 'checkbox') el.checked = val.toLowerCase() === 'true';
     else if (el.tagName === 'SELECT') el.value = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase())?.value || el.value;
     else if (el.id === 'ApiModel') el.value = val || 'sukinishiro';
