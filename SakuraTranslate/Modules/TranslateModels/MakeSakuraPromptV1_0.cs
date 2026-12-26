@@ -8,14 +8,23 @@ namespace SakuraTranslate
     {
         private string MakeSakuraPromptV1_0(string originalText, double frequencyPenalty = 0)
         {
-            var messages = new List<PromptMessage>
+            var messages = new List<PromptMessage>();
+            if (_modelType == TranslationModel.SakuraV2)
             {
-                new PromptMessage
+                foreach (var pair in DialogueFor(originalText))
+                {
+                    messages.Add(new PromptMessage { Role = "user", Content = pair.Key });
+                    messages.Add(new PromptMessage { Role = "assistant", Content = pair.Value });
+                }
+            }
+            else
+            {
+                messages.Add(new PromptMessage
                 {
                     Role = "system",
                     Content = "你是一个轻小说翻译模型，可以流畅通顺地以日本轻小说的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，不擅自添加原文中没有的代词。"
-                }
-            };
+                });
+            }
 
             string dictStr = GetDictStr(originalText);
 

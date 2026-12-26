@@ -1,25 +1,48 @@
-name: .NET 3.5 CI
+name: Build and test SakuraTranslator
 
 on:
   push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
-
+    timeout-minutes: 10
     steps:
-    - uses: actions/checkout@v3
-
-    - name: Enable .NET Framework 3.5
-      run: |
-        dism /online /enable-feature /featurename:NetFX3 /All
-
-    - name: Set up MSBuild path
-      uses: microsoft/setup-msbuild@v1.1
-
-    - name: Build with MSBuild
-      run: msbuild /p:Configuration=Release
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Build Mono
+        run: dotnet build SakuraTranslate.sln -c Release
+      - name: Build IL2CPP
+        run: dotnet build SakuraTranslate.sln -c IL2CPPRelease
+      - name: Run translation tests against Mono assembly
+        run: dotnet run --project tests/SakuraIntegration.csproj -c Release --property:PluginDir=../SakuraTranslate/bin/Release/net3.5 --property:XUnityDir=../Libraries/XUnity.AutoTranslator-Developer-5.4.4
+      - name: Run translation tests against IL2CPP assembly
+        run: dotnet run --project tests/SakuraIntegration.csproj
+      - name: Check offline configurator
+        run: |
+          node --check configurator/app.js
+          node --test tests/ini.test.js
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Path dist/Mono,dist/IL2CPP -Force
+          Copy-Item SakuraTranslate/bin/Release/net3.5/SakuraTranslate.dll dist/Mono/
+          Copy-Item SakuraTranslate/bin/IL2CPPRelease/net6.0/SakuraTranslate.dll dist/IL2CPP/
+          Copy-Item -Recurse configurator dist/
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SakuraTranslator
+          path: dist/
+          if-no-files-found: error

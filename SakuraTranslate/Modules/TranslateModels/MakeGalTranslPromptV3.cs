@@ -9,6 +9,9 @@ namespace SakuraTranslate
         private string MakeGalTranslPromptV3(string originalText, double frequencyPenalty = 0)
         {
             var dictStr = GetDictStr(originalText);
+            var previous = new List<string>();
+            foreach (var pair in DialogueFor(originalText)) previous.Add(pair.Value);
+            var history = previous.Count == 0 ? "" : "历史翻译：" + string.Join("\n", previous.ToArray()) + "\n\n";
             return MakeRequestStr(new List<PromptMessage>
             {
                 new PromptMessage
@@ -19,8 +22,8 @@ namespace SakuraTranslate
                 new PromptMessage
                 {
                     Role = "user",
-                    Content = $"参考以下术语表（可为空，格式为src->dst #备注）：{(string.IsNullOrEmpty(dictStr) ? string.Empty : "\n" + dictStr)}\n\n" +
-                              $"根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：{originalText}"
+                    Content = history + $"参考以下术语表（可为空，格式为src->dst #备注）：{(string.IsNullOrEmpty(dictStr) ? string.Empty : "\n" + dictStr)}\n\n" +
+                              $"根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：\n{originalText}"
                 }
             }, GetMaxTokens(originalText), 0.3, 0.8, frequencyPenalty);
         }

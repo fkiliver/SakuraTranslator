@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Sakura Translator · 配置助手</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="ini.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+  <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true">
+    <defs><path id="petal" d="M24 23C17 19 14 8 21 2L24 6L27 2C34 8 31 19 24 23Z"/></defs>
+    <use href="#petal"/><use href="#petal" transform="rotate(72 24 24)"/><use href="#petal" transform="rotate(144 24 24)"/><use href="#petal" transform="rotate(216 24 24)"/><use href="#petal" transform="rotate(288 24 24)"/>
+  </svg>Sakura <span>Translator</span></div>
+  <div class="actions">
+    <input id="file" type="file" accept=".ini,.txt" hidden>
+    <button id="open"><svg viewBox="0 0 24 24"><path d="M3 18v-12h7l2 2h9v3M6 12h16l-3 7H3z"/></svg>导入 INI</button>
+    <button id="save" class="primary"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出配置</button>
+  </div>
+</div></header>
+<main class="wrap">
+<section class="hero">
+  <div class="overline">XUNITY · AUTOTRANSLATOR</div>
+  <h1>翻译配置助手</h1>
+  <p>导入游戏的 INI 配置，调整模型和翻译方式。<br>所有编辑都在本机完成，导出时保留其他配置。</p>
+</section>
+<div id="notice" role="status" hidden></div>
+<div class="grid">
+  <section class="settings card">
+    <nav aria-label="配置分组">
+      <button data-tab="model" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5zm-9 10 9 5 9-5M3 17l9 5 9-5"/></svg>模型连接</button>
+      <button data-tab="policy" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h8m5 0h5M3 17h3m5 0h10"/><circle cx="13" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>翻译策略</button>
+      <button data-tab="terms" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>术语表</button>
+    </nav>
+    <form id="editor">
+      <div id="model" class="pane">
+        <div class="two">
+          <label>安装方式<select id="loader"><option value="AutoTranslatorConfig.ini">BepInEx</option><option value="Config.ini">ReiPatcher</option></select></label>
+          <label>提示词模板<select id="profile">
+          <optgroup label="GalTransl"><option value="GalTransl:4">GalTransl v4 · 4B</option><option value="GalTransl:3.8">GalTransl v3.8</option><option value="GalTransl:3.7">GalTransl v3.7</option><option value="GalTransl:3">GalTransl v3</option><option value="GalTransl:2.6">GalTransl v2.6</option></optgroup>
+          <optgroup label="Sakura"><option value="Sakura:2.0beta1">Sakura 2.0 beta 1</option><option value="Sakura:1.0">Sakura 1.0</option><option value="Sakura:0.10">Sakura 0.10</option><option value="Sakura:0.9">Sakura 0.9</option></optgroup></select></label>
+        </div>
+        <label>模型服务地址<input id="Endpoint" type="url" value="http://127.0.0.1:8080/v1/chat/completions" required spellcheck="false"></label>
+        <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        <p class="hint">填写服务端 <code>/v1/models</code> 返回的 ID 或启动时指定的别名。切换模板不会加载模型。</p>
+        <label class="toggle"><span>启用 API 密钥<small>从游戏进程的 SAKURA_API_KEY 环境变量读取</small></span><input id="UseApiKey" type="checkbox"></label>
+        <label class="toggle"><span>输出繁体中文<small>使用 Windows 系统转换，仅影响新译文</small></span><input id="TraditionalChinese" type="checkbox"></label>
+      </div>
+      <div id="policy" class="pane" hidden>
+        <div class="two">
+          <label>并发请求数<input id="MaxConcurrency" type="number" min="1" max="128" value="1" required></label>
+          <label>请求超时（秒）<input id="RequestTimeoutSeconds" type="number" min="1" max="120" value="60" required></label>
+          <label>对白历史（句）<input id="HistorySize" type="number" min="0" max="10" value="0" required></label>
+          <label>输出长度模式<select id="MaxTokensMode"><option value="Static">固定上限</option><option value="Dynamic">按原文长度计算</option></select></label>
+          <label>固定上限（tokens）<input id="StaticMaxTokens" type="number" min="1" max="1048576" value="512" required></label>
+          <label>动态倍数<input id="DynamicMaxTokensMultiplier" type="number" min="0.01" max="100" step="any" value="1.5" required></label>
+          <label>温度 <small>Temperature</small><input id="TemperatureOverride" placeholder="模型默认值" type="number" min="0" max="2" step="any"></label>
+          <label>核采样 <small>Top P</small><input id="TopPOverride" placeholder="模型默认值" type="number" min="0" max="1" step="any"></label>
+        </div>
+        <p class="hint">对白历史只用于单并发的 Sakura 2 和 GalTransl 3 / 4。仅记录带「」或『』的对白。</p>
+        <label class="toggle">截断时重试一次<input id="FixDegeneration" type="checkbox" checked></label>
+        <label class="toggle">缩短请求延迟至 0.1 秒<input id="EnableShortDelay" type="checkbox"></label>
+        <label class="toggle">关闭 XUnity 频率检查<input id="DisableSpamChecks" type="checkbox"></label>
+        <label class="toggle">记录耗时与重试次数<input id="Debug" type="checkbox"></label>
+      </div>
+      <div id="terms" class="pane" hidden>
+        <label>词条发送方式<select id="DictMode"><option value="None">关闭</option><option value="MatchOriginalText">仅匹配原文的词条</option><option value="Full">完整术语表</option></select></label>
+        <div class="actions term-actions"><button type="button" id="readTerms">导入词表</button><button type="button" id="writeTerms">导出词表</button></div>
+        <input type="file" id="termFile" accept=".json" hidden>
+        <div id="rows"></div>
+        <button type="button" id="add">＋ 添加词条</button>
+        <p class="hint">JSON 词表可与 RPGMaker 翻译工作台共用。Sakura 0.9 不使用术语表。</p>
+      </div>
+    </form>
+  </section>
+  <aside>
+    <section class="code card">
+      <div class="row"><h2>配置预览</h2><button id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></svg>复制片段</button></div>
+      <pre id="preview" tabindex="0"></pre>
+      <footer id="filename"></footer>
+    </section>
+    <details class="card"><summary>如何应用到游戏？</summary>
+    <p id="install"></p><p>先备份原文件。导出的副本会启用 SakuraTranslate 并将语言设为日译中。请安装匹配的新版 DLL 后再重启游戏。</p></details>
+  </aside>
+</div>
+</main>
+</body></html>

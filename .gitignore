@@ -4,6 +4,10 @@
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
 # User-specific files
+glossary.json
+AutoTranslatorConfig.ini
+Config.ini
+dist/
 *.rsuser
 *.suo
 *.user

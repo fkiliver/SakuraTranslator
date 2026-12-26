@@ -1,42 +1,30 @@
-<div align="center">
-<h1>
-  SakuraTranslator
-</h1>
-</div>
+# SakuraTranslator
 
-# 介绍
-这是一个基于XUnity.AutoTranslator和Sakura模型的Unity游戏本地翻译器，能够提供高质量离线日文翻译  
-建议使用[GalTransl-V3翻译模型](https://huggingface.co/SakuraLLM/Sakura-GalTransl-7B-v3)，当前支持版本为Sakura v0.9/v0.10/v1.0，GalTransl v2.6/v3
+给 XUnity.AutoTranslator 使用的日译中插件。游戏把待翻译文本交给插件，插件匹配术语并请求本地模型。支持传统 Mono 和 IL2CPP 两种游戏运行环境。
 
-## TODO
-- [ ] 添加历史上文（搁置，难以将对话文本与ui文本区分，需要更好的规则）
-- [x] 添加退化检测
-- [x] 重新整理对不同模型的支持
+## 用配置助手开始
 
-## 详细部署流程
-如果你不了解AutoTraslator，请从头阅读部署教程：详见[本仓库wiki](https://github.com/fkiliver/SakuraTranslator/wiki)  
+1. 安装适合游戏的 [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator/releases)。从本次构建包中选择 **Mono** 或 **IL2CPP** 的 `SakuraTranslate.dll`，只复制其中一个。旧版 [Releases](https://github.com/fkiliver/SakuraTranslator/releases) 可能还没有下述配置项。
+2. 启动游戏一次让 XUnity 生成 INI，然后退出并备份配置。找不到配置时可参考[项目 Wiki](https://github.com/fkiliver/SakuraTranslator/wiki)。
+3. 单独启动支持 Chat Completions 的模型服务。例如用 [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)，将下面的 GGUF 换成本地模型文件。
+   ```sh
+   llama-server -m "GalTransl-v4-4B-2601-Q5_K_S.gguf" --alias galtransl --host 127.0.0.1 --port 8080 -c 4096
+   ```
+4. 解压后双击 [configurator/index.html](configurator/index.html)。导入现有 INI，选择安装方式、模板和模型 ID，需要时填写术语。点击 **导出配置** 后将下载的副本放回下表指定位置。配置助手离线运行，不会发送请求、覆盖游戏文件或启动模型。
+5. 重启游戏，尝试一条尚未翻译的对白。若已有旧译文，可先备份并移走对应语言目录的自动翻译缓存，保留人工校对文件。
 
+| 安装方式 | DLL 目录（相对游戏根目录） | 配置文件 |
+| --- | --- | --- |
+| BepInEx | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` | `BepInEx/config/AutoTranslatorConfig.ini` |
+| ReiPatcher | `游戏名_Data/Managed/Translators/` | `AutoTranslator/Config.ini` |
 
-# 快速开始
+助手会将 `[Service]` 的 Endpoint 设为 SakuraTranslate，将 `[General]` 设为日译中，更新 `[Sakura]` 中的已知选项，保留其他配置。支持导入 UTF-8 和带 BOM 的 UTF-16，统一导出 UTF-8。右侧复制按钮只复制插件相关片段。导入文件可能含其他插件的配置，请勿公开分享整个 INI。
 
-## 启动Sakura服务
-此处以本地部署为例  
-确保Sakura服务器成功启动并监听`http://127.0.0.1:8080` (端口根据你的启动方式而定，但要配置文件与之保持一致)
+## 手动配置
 
-## 修改配置文件
-### 安装SakuraTranslator
-从 [Releases](https://github.com/fkiliver/SakuraTranslator/releases) 下载`SakuraTranslate.dll`放置在Translators文件夹内
- - 如果你使用ReiPatcher，你应该放在`{游戏目录}\{游戏名}_Data\Managed\Translators`
- - 如果你使用BepInEx，你应该放在`{游戏目录}\BepInEx\plugins\XUnity.AutoTranslator\Translators`
+下面示例对应上面的启动命令。保留旧版 INI 时，插件默认沿用 Sakura 1.0 模板和 `sukinishiro` 模型 ID。新建配置的助手默认选择 GalTransl v4 和 `galtransl`。**模板决定提示词，ApiModel 指定服务端的模型 ID**，可以从服务的 `GET /v1/models` 查询，改模板不会自动下载或切换模型。
 
-### 配置SakuraTranslator
-启动一次游戏，这时应当会自动生成配置文件  
-修改AutoTranslator的配置文件  
- - 如果你使用ReiPatcher，配置文件应该在`{游戏目录}\AutoTranslator\Config.ini`
- - 如果你使用BepInEx，配置文件应该在`{游戏目录}\BepInEx\config\AutoTranslatorConfig.ini`
-
-首先修改配置文件前两个字段为
-```
+```ini
 [Service]
 Endpoint=SakuraTranslate
 FallbackEndpoint=
@@ -44,108 +32,65 @@ FallbackEndpoint=
 [General]
 Language=zh
 FromLanguage=ja
-```
-如果你在使用中出现了缺字、方块字等情况，请指定外部字体：
-```
-[Behaviour]
-OverrideFont= ##填写你系统中已安装的字体名
-OverrideFontTextMeshPro=arialuni_sdf_u2018 ##或arialuni_sdf_u2019
-```
-其中arialuni_sdf_u201x可以从[字体文件](https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.4.5/TMP_Font_AssetBundles.zip)获取，请解压后直接放置在游戏根目录  
-部分游戏`OverrideFontTextMeshPro`可能无效，可以尝试使用`FallbackFontTextMeshPro`  
-此外，若出现不翻译、翻译缺失格式等问题，可尝试修改`MaxCharactersPerTranslation`和`IgnoreWhitespaceInDialogue`选项
 
-### 完整配置示例
-```
 [Sakura]
 Endpoint=http://127.0.0.1:8080/v1/chat/completions
-ModelName=Sakura
-ModelVersion=1.0
-MaxTokensMode=Dynamic
+ApiModel=galtransl
+ModelName=GalTransl
+ModelVersion=4
+UseApiKey=False
+RequestTimeoutSeconds=60
+MaxTokensMode=Static
 StaticMaxTokens=512
 DynamicMaxTokensMultiplier=1.5
 DictMode=MatchOriginalText
-Dict={"想太":["想太","男主人公"],"ダイヤ":["戴亚","女"]}
+Dict={"想太":["想太","男主人公"],"ダイヤ":"戴亚"}
 FixDegeneration=True
 MaxConcurrency=1
-EnableShortDelay=True
+HistorySize=0
+TraditionalChinese=False
+EnableShortDelay=False
 DisableSpamChecks=False
 TemperatureOverride=
 TopPOverride=
 Debug=False
 ```
 
-### 支持的模型及对应关系
-对应参数为`ModelName`和`ModelVersion`，对应关系如下表，其中`*`表示没有匹配时的默认值
+| ModelName | ModelVersion | 请求格式 |
+| --- | --- | --- |
+| Sakura | 0.9、0.10、1.0 | 原有模板，0.9 不提供术语 |
+| Sakura | [2.0beta1](https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v2.0beta1-GGUF) | 省略 system，历史使用成对的原文与译文 |
+| GalTransl | 2.6 | 旧版流畅风格 |
+| GalTransl | 3、[3.7](https://huggingface.co/SakuraLLM/Sakura-GalTransl-7B-v3.7)、[3.8](https://huggingface.co/SakuraLLM/Sakura-GalTransl-14B-v3.8)、[4](https://huggingface.co/SakuraLLM/GalTransl-v4-4B-2601) | 共用 v3 格式，历史采用上一轮译文 |
 
-| ModelName    | ModelVersion | TranslationModel        |
-|--------------|--------------|-------------------------|
-| Sakura       | 0.9          | Sakura v0.9             |
-| Sakura       | 0.10         | Sakura v0.10            |
-| Sakura       | 1.0          | Sakura v1.0             |
-| Sakura       | *            | Sakura v1.0 (默认)      |
-| GalTransl    | 2.6          | GalTransl v2.6          |
-| GalTransl    | 3            | GalTransl v3            |
-| GalTransl    | *            | GalTransl v3 (默认)     |
-| *            | *            | Sakura v1.0 (默认)      |
+未识别的 GalTransl 版本回退到 v3，其他未识别模板回退到 Sakura 1.0。模型权重请从各自模型卡获取，并注意其许可条件。
 
-模型默认值为Sakura 1.0  
-需要将`Endpoint`设置为chat completions api（例：`http://127.0.0.1:8080/v1/chat/completions`）  
+### 翻译与性能
 
-### MaxTokens模式及退化检测配置
-- `MaxTokensMode`
-  - `Static`（默认）：使用`StaticMaxTokens`的值作为发送给llama.cpp的`max_tokens`
-  - `Dynamic`：使用原文的字符数乘以`DynamicMaxTokensMultiplier`向上取整作为发送给llama.cpp的`max_tokens`，最小`max_tokens`为`10`
-  - 设置为`Dynamic`有助于在模型退化时减少检测时间
-- `StaticMaxTokens`：静态MaxTokens值，默认`512`
-- `DynamicMaxTokensMultiplier`：动态MaxTokens乘以原文字符数的倍数，默认`1.5`
-- `FixDegeneration`
-  - `False`（默认）：关闭退化检测功能
-  - `True`：开启退化检测功能，当模型生成的token数等于传递给llama.cpp的`max_tokens`时，将`frequency_penalty`增加至`0.2`重新生成，若仍然失败则使用最后获取的结果
+- `DictMode` 可选 None（默认关闭）、Full、MatchOriginalText。后者只发送原文命中的词条。值支持 `"译文"`、`["译文"]`、`["译文","备注"]`。字典会按 `原文->译文 #备注` 拼接。助手的 **术语表** 页面可导入或导出与 [RPGMaker 工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator) 通用的 `glossary.json`。
+- `HistorySize` 默认为 0，可设 1 至 10。仅在单并发的 GalTransl 3 / 4 或 Sakura 2 模式下使用，记录带「」或『』的成功对白，忽略无引号的菜单，间隔超过两分钟后清空。带引号的 UI 仍可能被识别为对白。人物或场景切换频繁时可设为 0。
+- `TraditionalChinese=True` 在 Windows 上用系统字形映射转换新译文，发送给模型的上文仍为简体。该选项不处理地区用词和字体缺字。
+- `Static` 模式使用固定 token 上限，`Dynamic` 模式取原文长度乘动态倍数后向上取整，最低为 10。缺少 `usage` 也可读取译文。以 `finish_reason=length` 判断截断，缺少原因时才参考已用 token 数。启用 `FixDegeneration` 后会增加 0.2 的频率惩罚重试一次，仍截断则报错，不把半句写入缓存。默认关闭重试。
+- `TemperatureOverride` 可设 0 至 2，`TopPOverride` 可设 0 至 1。留空使用模板默认值，Sakura 为 0.1 / 0.3，GalTransl 2.6 为 0.2 / 0.8，GalTransl 3 / 4 为 0.3 / 0.8。
+- `MaxConcurrency` 默认 1，范围 1 至 128。并发能力由服务端决定。仅建议在本地服务尝试 `EnableShortDelay=True`（延迟 0.1 秒）或 `DisableSpamChecks=True`。如出现 UI 不翻译，先恢复两项为 False。
+- `RequestTimeoutSeconds` 为整条请求含重试的时间预算，范围 1 至 120 秒。I/O 不在 Unity 更新循环内同步等待。认证服务可设 `UseApiKey=True`，在启动游戏前向进程提供 `SAKURA_API_KEY` 环境变量。开启后将发送 Bearer 密钥，请确认地址可信。使用远程服务会发送原文、匹配词条和已启用的对话上文。
 
-### 字典配置
-#### 字典配置项
-- `DictMode`
-  - `None`（默认）：关闭字典功能（注：Sakura 0.9不支持字典，启用字典功能时也不会传递字典）
-  - `Full`：传递整个字典
-  - `MatchOriginalText`：传递当前翻译句子包含的字典部分
-#### 字典配置（Dict）
-- `Dict`默认为空字符串，必须为空或合法的Json格式，解析失败将会视为空
-- 字典格式`{"src":["dst","info"]}`，发给sakura的字典为`src->dst #info`
-- 其中`info`没有可以写成`{"src":["dst"]}`或者`{"src":"dst"}`，此时发给sakura的字典为`src->dst`
-- 示例：`{"たちばな":"橘","橘":["橘"],"あやの":["绫乃","女"],"綾乃":["绫乃","女"]}`
+## 定位问题
 
-### 并发配置
-- `MaxConcurrency`：同时发送的翻译请求数，默认为`1`
-- 单卡多线程总体翻译速度一般比单线程高，llama.cpp需要设置`-np`参数（可使用`llama-batched-bench`测试）
+- **有模型日志却无译文**。检查 `BepInEx/Translation/zh/Text/_AutoGeneratedTranslations.txt` 或 `AutoTranslator/Translation/zh/Text/` 是否已有译文。没有结果时检查模型 ID、URL、访问权限与超时。服务应返回非流式 `choices[0].message.content`。启用 `Debug` 可看字符数、用时与重试次数。插件不会记录密钥或原始响应。
+- **已有译文却显示方框**。先按 [XUnity 字体指南](https://github.com/bbepis/XUnity.AutoTranslator#font-overriding) 尝试在 `[Behaviour]` 配置 `FallbackFontTextMeshPro` 或 `OverrideFontTextMeshPro`。一些游戏还需设置 `OverrideFont`。可从 [XUnity 5.6.4](https://github.com/bbepis/XUnity.AutoTranslator/releases/tag/v5.6.4) 的 TMP_Font_AssetBundles 获取简中字体资源。不同游戏的 TMP 版本及字体覆盖范围会影响结果。
+- **部分文字丢失或分段异常**。检查 `MaxCharactersPerTranslation` 和 `IgnoreWhitespaceInDialogue`。另有 [CustomEndpoint 进阶示例](https://github.com/fkiliver/SakuraTranslator/blob/master/CustomEndpoint.md) 使用独立 Python 后端。
 
-### 快速翻译配置 :warning:
-- **注意：仅建议在本地部署的情况下使用**
-- `EnableShortDelay`
-  - `False`（默认）：AutoTranslator默认的翻译延迟
-  - `True`：设置翻译延迟为0.1秒（AutoTranslator允许的最小值）
-- `DisableSpamChecks`
-  - `False`（默认）：开启AutoTranslator的Spam检测
-  - `True`：关闭Spam检测
+## 开发与验证
 
-### Temperature和TopP覆盖设置
-- `TemperatureOverride`：覆盖模型默认的temperature值（可选，留空使用模型默认值）
-  - 不同模型的默认temperature值：
-	- Sakura系列：0.1
-	- GalTransl v2.6：0.2
-	- GalTransl v3：0.3
-- `TopPOverride`：覆盖模型默认的top_p值（可选，留空使用模型默认值）
-  - 不同模型的默认top_p值：
-	- Sakura系列：0.3
-	- GalTransl系列：0.8
+使用 .NET 10 SDK、Node.js 24，从源码仓库根目录运行。保留 5.4.4 开发库作为编译基线，游戏端不需要安装 .NET 10 SDK 或 Node.js。
 
-## 启动游戏
-完成所有配置后，请删除第一次启动时产生的翻译文件
- - 如果你使用ReiPatcher，翻译文件应该在`{游戏目录}\AutoTranslator\Translation`
- - 如果你使用BepInEx，翻译文件应该在`{游戏目录}\BepInEx\Translation`
+```powershell
+dotnet build SakuraTranslate.sln -c Release
+dotnet build SakuraTranslate.sln -c IL2CPPRelease
+dotnet run --project tests/SakuraIntegration.csproj -c Release --property:PluginDir=../SakuraTranslate/bin/Release/net3.5 --property:XUnityDir=../Libraries/XUnity.AutoTranslator-Developer-5.4.4
+dotnet run --project tests/SakuraIntegration.csproj
+node --test tests/ini.test.js
+```
 
-现在你可以开始游戏了
-
-![image](https://github.com/fkiliver/SakuraTranslator/assets/48873439/ffba161d-8d0c-4a0e-bd15-71ab95db30ef)
-
-![image](https://github.com/fkiliver/SakuraTranslator/assets/48873439/ffba161d-8d0c-4a0e-bd15-71ab95db30ef)
+DLL 分别位于 `SakuraTranslate/bin/Release/net3.5/` 和 `SakuraTranslate/bin/IL2CPPRelease/net6.0/`。集成测试用 .NET 10 测试宿主和本机模拟 HTTP 服务加载产物。可以用 `--property:XUnityDir=绝对路径` 指向另一版本的对应 Developer 目录。测试不能替代真实游戏加载、字体显示与模型质量检查。

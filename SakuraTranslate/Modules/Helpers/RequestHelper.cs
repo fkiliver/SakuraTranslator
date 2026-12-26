@@ -1,71 +1,67 @@
-﻿using SakuraTranslate.Models;
+using SakuraTranslate.Models;
+using SimpleJSON;
 using System;
 using System.Collections.Generic;
-using System.Text;
-using XUnity.AutoTranslator.Plugin.Core.Endpoints;
-using XUnity.AutoTranslator.Plugin.Core.Utilities;
-using XUnity.Common.Logging;
+using System.Globalization;
 
 namespace SakuraTranslate
 {
-    public partial class SakuraTranslateEndpoint : ITranslateEndpoint
+    public partial class SakuraTranslateEndpoint
     {
-        private string MakeRequestStr(List<PromptMessage> prompts, int maxTokens, double temperature, double topP, double frequencyPenalty = 0)
+        private static bool IsDialogue(string text)
         {
-            double actualTemperature = _enableTemperatureOverride ? _temperatureOverride : temperature;
-            double actualTopP = _enableTopPOverride ? _topPOverride : topP;
-            
-            var sb = new StringBuilder();
-            prompts.ForEach(p => { sb.Append($"{{\"role\":\"{JsonHelper.Escape(p.Role)}\",\"content\":\"{JsonHelper.Escape(p.Content)}\"}},"); });
-            sb.Remove(sb.Length - 1, 1);
-            var retStr =
-                $"{{\"model\":\"sukinishiro\"," +
-                $"\"messages\":[{sb}]," +
-                $"\"temperature\":{actualTemperature}," +
-                $"\"top_p\":{actualTopP}," +
-                $"\"max_tokens\":{maxTokens}," +
-                $"\"frequency_penalty\":{frequencyPenalty}," +
-                $"\"seed\":-1," +
-                $"\"do_sample\":true," +
-                $"\"num_beams\":1," +
-                $"\"repetition_penalty\":1.0," +
-                $"\"stream\":false}}";
-            if (_debug) { XuaLogger.AutoTranslator.Debug($"SakuraTranslate.MakeRequestStr: retStr={retStr}"); }
-            return retStr;
+            var line = text.Trim();
+            return (line.Contains("「") && line.EndsWith("」", StringComparison.Ordinal))
+                || (line.Contains("『") && line.EndsWith("』", StringComparison.Ordinal));
         }
 
-        private int GetMaxTokens(string originalText)
+        // Only invoked on the game thread, and history is disabled for parallel requests.
+        private IEnumerable<KeyValuePair<string, string>> DialogueFor(string text)
         {
-            if (_maxTokensMode == MaxTokensMode.Static)
-            {
-                return _staticMaxTokens;
-            }
-            else if (_maxTokensMode == MaxTokensMode.Dynamic)
-            {
-                return Math.Max((int)Math.Ceiling(originalText.Length * _dynamicMaxTokensMultiplier), MIN_MAX_TOKENS);
-            }
-            else
-            {
-                throw new Exception("Invalid max tokens mode.");
-            }
+            if (_historySize == 0 || !IsDialogue(text)) yield break;
+            if ((DateTime.UtcNow - _lastDialogue).TotalMinutes > 2) _dialogue.Clear();
+            foreach (var pair in _dialogue) yield return pair;
         }
+
+        private void Remember(string text, string translation)
+        {
+            if (_historySize == 0 || !IsDialogue(text)) return;
+            while (_dialogue.Count >= _historySize) _dialogue.Dequeue();
+            _dialogue.Enqueue(new KeyValuePair<string, string>(text, translation));
+            _lastDialogue = DateTime.UtcNow;
+        }
+
+        private string MakeRequestStr(List<PromptMessage> prompts, int maxTokens, double temperature,
+            double topP, double frequencyPenalty = 0)
+        {
+            var messages = new JSONArray();
+            foreach (var prompt in prompts)
+                messages.Add(new JSONObject { ["role"] = prompt.Role, ["content"] = prompt.Content });
+
+            // XUnity's SimpleJSON formats numbers using the game's culture (e.g. 0,3).
+            return string.Format(CultureInfo.InvariantCulture,
+                "{{\"model\":{0},\"messages\":{1},\"temperature\":{2},\"top_p\":{3}," +
+                "\"max_tokens\":{4},\"frequency_penalty\":{5},\"stream\":false}}",
+                new JSONString(_apiModel).ToString(), messages.ToString(),
+                _enableTemperatureOverride ? _temperatureOverride : temperature,
+                _enableTopPOverride ? _topPOverride : topP, maxTokens, frequencyPenalty);
+        }
+
+        private int GetMaxTokens(string text) => _maxTokensMode == MaxTokensMode.Static
+            ? _staticMaxTokens
+            : (int)Math.Min(1048576, Math.Max(Math.Ceiling(text.Length * _dynamicMaxTokensMultiplier), MIN_MAX_TOKENS));
 
         private string MakeRequestJson(string line, double frequencyPenalty = 0)
         {
             switch (_modelType)
             {
-                case TranslationModel.SakuraV0_9:
-                    return MakeSakuraPromptV0_9(line, frequencyPenalty);
-                case TranslationModel.SakuraV0_10:
-                    return MakeSakuraPromptV0_10(line, frequencyPenalty);
+                case TranslationModel.SakuraV0_9: return MakeSakuraPromptV0_9(line, frequencyPenalty);
+                case TranslationModel.SakuraV0_10: return MakeSakuraPromptV0_10(line, frequencyPenalty);
                 case TranslationModel.SakuraV1_0:
-                    return MakeSakuraPromptV1_0(line, frequencyPenalty);
-                case TranslationModel.GalTranslV2_6:
-                    return MakeGalTranslPromptV2_6(line, frequencyPenalty);
-                case TranslationModel.GalTranslV3:
-                    return MakeGalTranslPromptV3(line, frequencyPenalty);
-                default:
-                    throw new Exception("Invalid model type.");
+                case TranslationModel.SakuraV2: return MakeSakuraPromptV1_0(line, frequencyPenalty);
+                case TranslationModel.GalTranslV2_6: return MakeGalTranslPromptV2_6(line, frequencyPenalty);
+                case TranslationModel.GalTranslV3: return MakeGalTranslPromptV3(line, frequencyPenalty);
+                default: throw new InvalidOperationException("Invalid model type.");
             }
         }
     }

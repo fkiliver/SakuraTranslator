@@ -1,101 +1,77 @@
-﻿using SakuraTranslate.Helpers;
+using SakuraTranslate.Helpers;
 using SimpleJSON;
 using System.Collections;
-using System.IO;
-using System.Net;
-using System.Text;
+using System.Diagnostics;
 using XUnity.AutoTranslator.Plugin.Core.Endpoints;
-using XUnity.AutoTranslator.Plugin.Core.Utilities;
 using XUnity.Common.Logging;
 
 namespace SakuraTranslate
 {
-    public partial class SakuraTranslateEndpoint : ITranslateEndpoint
+    public partial class SakuraTranslateEndpoint
     {
+        private static string ParseReply(string body, int budget, out bool truncated)
+        {
+            truncated = false;
+            if (string.IsNullOrEmpty(body) || !body.TrimEnd().EndsWith("}")) return null;
+            JSONNode root;
+            try { root = JSON.Parse(body); }
+            catch (System.Exception) { return null; }
+            if (root == null || !root.IsObject || !root["choices"].IsArray || root["choices"].Count == 0)
+                return null;
+            var choice = root["choices"][0];
+            if (choice == null || !choice.IsObject || !choice["message"].IsObject) return null;
+            var content = choice["message"]["content"];
+            if (content == null || !content.IsString || content.Value.Trim().Length == 0) return null;
+            if (content.Value.IndexOf("<think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                content.Value.IndexOf("</think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                content.Value.IndexOf('\0') >= 0) return null;
+            var reason = choice["finish_reason"].Value;
+            if (!string.IsNullOrEmpty(reason) && reason != "stop" && reason != "eos" && reason != "length") return null;
+            truncated = reason == "length" || (string.IsNullOrEmpty(reason) && root["usage"].IsObject &&
+                root["usage"]["completion_tokens"].AsInt >= budget);
+            return content.Value;
+        }
+
         public IEnumerator Translate(ITranslationContext context)
         {
-            // 抽取未翻译文本
-            var untranslatedText = context.UntranslatedText;
-
-            if (_debug) { XuaLogger.AutoTranslator.Debug($"SakuraTranslate.Translate: untranslatedText: {untranslatedText}"); }
-
-            double frequencyPenalty = 0;
-            int retryCount = 0;
-            string translatedText = string.Empty;
-            while (true)
+            var source = context.UntranslatedText;
+            var timer = Stopwatch.StartNew();
+            for (int attempt = 0; ; attempt++)
             {
-                // 构建请求JSON
-                string json = MakeRequestJson(untranslatedText, frequencyPenalty);
-                var dataBytes = Encoding.UTF8.GetBytes(json);
-
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(_endpoint);
-                request.Method = "POST";
-                request.ContentType = "application/json";
-                request.ContentLength = dataBytes.Length;
-
-                using (Stream requestStream = request.GetRequestStream())
+                var json = MakeRequestJson(source, attempt * 0.2);
+                var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
+                if (remaining <= 0)
                 {
-                    requestStream.Write(dataBytes, 0, dataBytes.Length);
+                    context.Fail("Sakura: RequestTimeoutSeconds exceeded.");
+                    yield break;
                 }
-
-                var asyncResult = request.BeginGetResponse(null, null);
-
-                // 等待异步操作完成
-                while (!asyncResult.IsCompleted)
+                var request = new ChatRequest(_endpoint, _apiKey, json, remaining);
+                while (!request.Done) yield return null;
+                if (request.Error != null)
                 {
-                    yield return null;
+                    context.Fail("Sakura: " + request.Error);
+                    yield break;
                 }
-
-                string responseText;
-                using (WebResponse response = request.EndGetResponse(asyncResult))
+                bool truncated;
+                var output = ParseReply(request.Response, GetMaxTokens(source), out truncated);
+                if (output == null)
                 {
-                    using (Stream responseStream = response.GetResponseStream())
-                    {
-                        using (StreamReader reader = new StreamReader(responseStream))
-                        {
-                            responseText = reader.ReadToEnd();
-                        }
-                    }
+                    context.Fail("Sakura: expected plain choices[0].message.content. Use /v1/chat/completions without streaming or thinking tags.");
+                    yield break;
                 }
-
-                if (_debug) { XuaLogger.AutoTranslator.Debug($"SakuraTranslate.Translate: responseText: {responseText}"); }
-
-                var jsonResponse = JSON.Parse(responseText);
-                int completionTokens = int.Parse(jsonResponse["usage"]["completion_tokens"]);
-                translatedText = jsonResponse["choices"]?[0]?["message"]?["content"]?.ToString().Trim('\"');
-
-                if (translatedText == null)
+                output = TranslationHelper.FixTranslationEnd(source, output);
+                if (truncated || output.Trim().Length == 0)
                 {
-                    XuaLogger.AutoTranslator.Error($"SakuraTranslate.Translate: Failed to parse response, jsonResponse: {jsonResponse}");
-                    throw new System.Exception($"Failed to parse response, jsonResponse: {jsonResponse}");
+                    if (_fixDegeneration && attempt < DEGENERATION_MAX_RETRIES) continue;
+                    context.Fail("Sakura: truncated or empty translation. Increase the token budget.");
+                    yield break;
                 }
-
-                if (_fixDegeneration && completionTokens == GetMaxTokens(untranslatedText))
-                {
-                    if (retryCount < DEGENERATION_MAX_RETRIES)
-                    {
-                        XuaLogger.AutoTranslator.Warn($"SakuraTranslate.Translate: Detected degeneration, retry: {retryCount + 1}/{DEGENERATION_MAX_RETRIES}, " +
-                            $"completionTokens: {completionTokens}, maxTokens: {GetMaxTokens(untranslatedText)}, untranslatedText: {untranslatedText}");
-                        frequencyPenalty += 0.2;
-                        retryCount++;
-                        continue;
-                    }
-                    else
-                    {
-                        XuaLogger.AutoTranslator.Warn($"SakuraTranslate.Translate: Failed to fix degeneration after {retryCount} retries, untranslatedText: {untranslatedText}");
-                        break;
-                    }
-                }
-                break;
+                Remember(source, output);
+                if (_traditionalChinese) output = TranslationHelper.ToTraditional(output);
+                if (_debug) XuaLogger.AutoTranslator.Debug($"Sakura: {_modelType}, {source.Length} -> {output.Length} chars, {timer.ElapsedMilliseconds} ms, retries={attempt}");
+                context.Complete(output);
+                yield break;
             }
-
-            translatedText = JsonHelper.Unescape(translatedText);
-            translatedText = TranslationHelper.FixTranslationEnd(untranslatedText, translatedText);
-
-            if (_debug) { XuaLogger.AutoTranslator.Debug($"SakuraTranslate.Translate: translatedText: {translatedText}"); }
-
-            // 提交翻译文本
-            context.Complete(translatedText);
         }
     }
 }

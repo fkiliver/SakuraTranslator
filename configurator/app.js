@@ -1,0 +1,186 @@
+'use strict';
+const byId = id => document.getElementById(id);
+const fields = [...document.querySelectorAll('#editor [id]')].filter(el =>
+  el.matches('input:not([type=file]),select') && !['profile','loader'].includes(el.id));
+let original = '';
+let fileName = '';
+let snippet = '';
+let output = '';
+const notice = text => {
+  byId('notice').textContent = text;
+  byId('notice').hidden = !text;
+};
+
+function changeTab(tab) {
+  document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== tab);
+  document.querySelectorAll('[data-tab]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.tab === tab));
+}
+document.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => changeTab(btn.dataset.tab));
+
+function addTerm(source = '', target = '', info = '') {
+  const row = document.createElement('div');
+  row.className = 'term';
+  for (const [name,value] of [['日文',source],['译文',target],['备注（选填）',info]]) {
+    const field = document.createElement('input');
+    field.placeholder = name;
+    field.setAttribute('aria-label',name);
+    field.value = value;
+    row.append(field);
+  }
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = '×';
+  remove.setAttribute('aria-label','删除词条');
+  remove.onclick = () => { row.remove(); update(); };
+  row.append(remove);
+  byId('rows').append(row);
+  return row;
+}
+byId('add').onclick = () => {
+  if (byId('DictMode').value === 'None') byId('DictMode').value = 'MatchOriginalText';
+  addTerm().firstChild.focus();
+  update();
+};
+
+function values() {
+  const [ModelName, ModelVersion] = byId('profile').value.split(':');
+  const sakura = {ModelName, ModelVersion};
+  for (const el of fields) {
+    if (!el.validity.valid || (el.required && !el.value.trim())) throw Error('请检查 ' + el.id + ' 的值或范围。');
+    sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
+  }
+  const url = new URL(sakura.Endpoint);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !url.hostname)
+    throw Error('请使用不含账号密码的 HTTP(S) 模型地址。');
+  const terms = Object.create(null);
+  for (const row of document.querySelectorAll('.term')) {
+    const [key, target, info] = [...row.querySelectorAll('input')].map(el => el.value);
+    if (!(key || target || info)) continue;
+    if (!(key.trim() && target.trim())) throw Error('请补全术语的原文和译文。');
+    if (key in terms) throw Error('术语重复：' + key);
+    terms[key] = info ? [target, info] : target;
+  }
+  sakura.Dict = Object.keys(terms).length ? JSON.stringify(terms) : '';
+  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+}
+
+function update() {
+  const preview = byId('preview');
+  preview.replaceChildren();
+  byId('filename').textContent = fileName ? '已导入 · ' + fileName : '新建 · ' + byId('loader').value;
+  byId('install').textContent = '关闭游戏后，将下载的文件放到游戏目录下的 ' +
+    (byId('loader').value === 'Config.ini' ? 'AutoTranslator\\Config.ini' : 'BepInEx\\config\\AutoTranslatorConfig.ini') + '。';
+  try {
+    const settings = values();
+    output = Ini.merge(original,settings);
+    snippet = Ini.merge('',settings);
+    for (const line of snippet.split('\r\n')) {
+      const value = document.createElement(line.startsWith('[') ? 'b' : 'span');
+      const pos = line.indexOf('=') + 1;
+      preview.append(line.slice(0,pos));
+      value.textContent = line.slice(pos);
+      preview.append(value,'\n');
+    }
+    const s = settings.Sakura;
+    const historyAllowed = +s.MaxConcurrency === 1 && (s.ModelName === 'GalTransl' ? +s.ModelVersion >= 3 : s.ModelVersion.startsWith('2'));
+    notice(+s.HistorySize && !historyAllowed ? '当前模板或并发数不支持历史，游戏内将自动关闭对白历史。' : '');
+    return true;
+  } catch (error) {
+    output = snippet = '';
+    preview.textContent = error.message;
+    notice(error.message);
+    return false;
+  }
+}
+
+function parseTerms(raw) {
+  const dictionary = JSON.parse(raw);
+  if (!dictionary || Array.isArray(dictionary) || typeof dictionary !== 'object') throw Error('Dict 应为 JSON 对象。');
+  const count = [...raw.matchAll(/("(?:[^"\\]|\\.)*")\s*:?/g)].filter(hit => hit[0].endsWith(':')).length;
+  if (count !== Object.keys(dictionary).length) throw Error('词表含重复词条或嵌套对象。');
+  return Object.entries(dictionary).map(([key, val]) => {
+    const parts = Array.isArray(val) ? val : [val];
+    if (parts.length < 1 || parts.length > 2 || !parts.every(v => typeof v === 'string' && !/[\r\n]/.test(v)) || /[\r\n]/.test(key))
+      throw Error('不支持的术语格式，请检查 Dict 字段。');
+    if (!key.trim() || !parts[0].trim()) throw Error('词条需要原文和译文。');
+    return [key, ...parts];
+  });
+}
+function load(text, name) {
+  const sections = Ini.read(text);
+  if (!['sakura','service','general'].some(key => sections.has(key)) || text.includes('\0'))
+    throw Error('找不到 XUnity 配置分组，请选择 UTF-8 或带 BOM 的 UTF-16 INI 文件。');
+  const map = sections.get('sakura')?.entries;
+  const get = (key, fallback = '') => map?.get(key.toLowerCase())?.value ?? fallback;
+  const terms = parseTerms(get('Dict') || '{}');
+  const profile = byId('profile');
+  const model = get('ModelName','Sakura') + ':' + get('ModelVersion','1.0').replace(/^v/i,'');
+  byId('editor').reset();
+  byId('loader').value = name.toLowerCase() === 'config.ini' ? 'Config.ini' : 'AutoTranslatorConfig.ini';
+  profile.querySelector('[data-custom]')?.remove();
+  let option = [...profile.options].find(o => o.value.toLowerCase() === model.toLowerCase());
+  if (!option) {
+    option = new Option(model, model);
+    option.dataset.custom = 'true';
+    profile.add(option);
+  }
+  profile.value = option.value;
+  for (const el of fields) {
+    const val = get(el.id,el.id === 'ApiModel' ? 'sukinishiro' : el.id === 'FixDegeneration' ? 'False' : el.value);
+    if (el.type === 'checkbox') el.checked = val.toLowerCase() === 'true';
+    else if (el.tagName === 'SELECT') el.value = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase())?.value || el.value;
+    else if (el.id === 'ApiModel') el.value = val || 'sukinishiro';
+    else el.value = el.type === 'number' ? val.replace(',','.') : val;
+  }
+  byId('rows').replaceChildren();
+  for (const term of terms) addTerm(...term);
+  original = text;
+  fileName = name;
+  update();
+}
+
+byId('open').onclick = () => byId('file').click();
+byId('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try { load(Ini.decode(await file.arrayBuffer()),file.name); }
+  catch (error) { notice('导入失败，未替换当前配置。' + error.message); }
+  event.target.value = '';
+};
+function download(name,text) {
+  const link = document.createElement('a');
+  link.download = name;
+  link.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),10000);
+}
+byId('readTerms').onclick = () => byId('termFile').click();
+byId('termFile').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const terms = parseTerms(Ini.decode(await file.arrayBuffer()));
+    if (byId('rows').children.length && !confirm('使用新词表替换当前页面中的词条？')) return;
+    byId('rows').replaceChildren();
+    for (const term of terms) addTerm(...term);
+    if (byId('DictMode').value === 'None') byId('DictMode').value = 'MatchOriginalText';
+    update();
+  } catch (error) { notice('导入词表失败。' + error.message); }
+  finally { event.target.value = ''; }
+};
+byId('writeTerms').onclick = () => {
+  if (update()) download('glossary.json',values().Sakura.Dict || '{}');
+};
+byId('save').onclick = () => {
+  if (!update()) return;
+  download(byId('loader').value, output);
+  notice('已生成 UTF-8 配置副本。替换游戏配置前，请先备份原文件。');
+};
+byId('copy').onclick = async () => {
+  if (!update()) return;
+  try { await navigator.clipboard.writeText(snippet); notice('已复制预览中的配置片段。'); }
+  catch { notice('浏览器未开放剪贴板权限，请在预览中手动复制。'); }
+};
+byId('editor').oninput = update;
+byId('editor').onsubmit = e => e.preventDefault();
+update();

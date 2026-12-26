@@ -1,0 +1,101 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Ini = require('../configurator/ini.js');
+
+test('read ignores comments and matches sections and keys case-insensitively', () => {
+  const text = [
+    '  [ SaKUrA ] ; endpoint settings',
+    '  ;Endpoint=comment',
+    '  # Dict=comment',
+    '  endPoint  = https://example.test/v1/chat/completions?a=1&b=2',
+    '  Dict=  ',
+  ].join('\r\n');
+  const entries = Ini.read(text).get('sakura').entries;
+  assert.equal(entries.size, 2);
+  assert.equal(entries.get('endpoint').value, 'https://example.test/v1/chat/completions?a=1&b=2');
+  assert.equal(entries.get('dict').value, '');
+});
+
+test('merge edits only requested keys and inserts into the correct sections', () => {
+  const original = [
+    '; original settings', '[General]', '  LANGUAGE = en', '',
+    '[Behaviour]', 'OverrideFont=宋体', '',
+    '[Sakura] # custom', 'Custom=a=b;#', '',
+    '[Service]', 'Endpoint=Google', 'FallbackEndpoint=Other',
+  ].join('\n');
+  const settings = {
+    Service: {Endpoint: 'SakuraTranslate'},
+    Sakura: {ModelName: 'GalTransl', ModelVersion: '3.8'},
+    General: {Language: 'zh', FromLanguage: 'ja'},
+  };
+  const edited = Ini.merge(original, settings);
+  assert.equal(edited, [
+    '; original settings', '[General]', '  LANGUAGE = zh', 'FromLanguage=ja', '',
+    '[Behaviour]', 'OverrideFont=宋体', '',
+    '[Sakura] # custom', 'Custom=a=b;#', 'ModelName=GalTransl', 'ModelVersion=3.8', '',
+    '[Service]', 'Endpoint=SakuraTranslate', 'FallbackEndpoint=Other',
+  ].join('\n'));
+  assert.equal(Ini.merge(edited, settings), edited);
+});
+
+test('new configuration uses CRLF and round-trips JSON terms and empty overrides', () => {
+  const terms = {'橘': ['橘子', '角色 = 女; #备注'], '猫': '猫咪', '名前': '"名"\\字'};
+  const settings = {
+    General: {Language: 'zh', FromLanguage: 'ja'},
+    Sakura: {Dict: JSON.stringify(terms), TemperatureOverride: ''},
+  };
+  const text = Ini.merge('', settings);
+  assert.ok(text.startsWith('[General]\r\nLanguage=zh\r\nFromLanguage=ja\r\n\r\n[Sakura]\r\n'));
+  const entries = Ini.read(text).get('sakura').entries;
+  assert.deepEqual(JSON.parse(entries.get('dict').value), terms);
+  assert.equal(entries.get('temperatureoverride').value, '');
+  assert.equal(Ini.merge(text, settings), text);
+});
+
+test('missing sections are appended without dropping the last existing section or its line endings', () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    const base = ['[Service]', 'Endpoint=Other', ''].join(eol);
+    const updates = {Sakura: {Debug: 'False'}, Service: {FallbackEndpoint: ''}};
+    const edited = Ini.merge(base, updates);
+    assert.equal(edited, ['[Service]', 'Endpoint=Other', 'FallbackEndpoint=', '', '[Sakura]', 'Debug=False', ''].join(eol));
+    assert.equal(Ini.merge(edited, updates), edited);
+  }
+});
+
+test('duplicate managed sections are rejected while unrelated sections survive', () => {
+  for (const name of ['Service', 'General', 'Sakura']) {
+    const text = '[' + name + ']\n[' + name.toUpperCase() + ']';
+    assert.throws(() => Ini.merge(text, {}));
+  }
+  const text = '[Other]\nValue=a\n[Other]\nValue=b';
+  assert.equal(Ini.merge(text, {}), text);
+});
+
+test('a setting cannot insert a new INI line or a null byte', () => {
+  for (const separator of ['\r', '\n', '\0']) {
+    const value = 'model' + separator + 'Debug=True';
+    assert.throws(() => Ini.merge('', {Sakura: {ApiModel: value}}));
+  }
+});
+
+test('reject ambiguous keys but preserve repetitions outside managed settings', () => {
+  assert.throws(() => Ini.read('[Sakura]\nEndpoint=A\n ENDPOINT = B'));
+  assert.throws(() => Ini.read('[Service]\nEndpoint=A\nEndpoint=B'));
+  const text = '[Other]\nEndpoint=A\nEndpoint=B';
+  assert.equal(Ini.merge(text, {}), text);
+});
+
+test('decode accepts UTF-8 and BOM-marked UTF-16 in both byte orders', () => {
+  const text = '[Sakura]\nDict={"桜":"樱花🌸"}';
+  const le = Buffer.from('\ufeff' + text, 'utf16le');
+  for (const bytes of [Buffer.from(text), Buffer.from('\ufeff' + text), le, Buffer.from(le).swap16()]) {
+    assert.equal(Ini.decode(bytes), text);
+  }
+});
+
+test('invalid UTF-8 and truncated UTF-16 fail without replacing text', () => {
+  assert.throws(() => Ini.decode(Uint8Array.of(0xc3, 0x28)));
+  assert.throws(() => Ini.decode(Uint8Array.of(0xff, 0xfe, 0x5b)));
+});

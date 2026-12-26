@@ -12,6 +12,13 @@ namespace SakuraTranslate
 
         // params
         private string _endpoint;
+        private string _apiModel;
+        private string _apiKey;
+        private int _timeoutSeconds;
+        private bool _traditionalChinese;
+        private int _historySize;
+        private readonly Queue<KeyValuePair<string, string>> _dialogue = new Queue<KeyValuePair<string, string>>();
+        private System.DateTime _lastDialogue;
         private string _modelName;
         private string _modelVersion;
         private MaxTokensMode _maxTokensMode;
