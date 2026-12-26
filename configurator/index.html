@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tools.css">
 <script defer src="ini.js"></script><script defer src="inspection.js"></script>
+<script defer src="model-profile.js"></script>
 <script defer src="app.js"></script><script defer src="tools.js"></script>
 </head>
 <body>
@@ -68,6 +69,11 @@
         <p class="hint">填写服务端 <code>/v1/models</code> 返回的 ID 或启动时指定的别名。切换模板不会加载模型。</p>
         <label class="toggle"><span>启用 API 密钥<small>从游戏进程的 SAKURA_API_KEY 环境变量读取</small></span><input id="UseApiKey" type="checkbox"></label>
         <label class="toggle"><span>输出繁体中文<small>使用 Windows 系统转换，仅影响新译文</small></span><input id="TraditionalChinese" type="checkbox"></label>
+        <details class="portable"><summary>与 RPGMaker 工作台共用模型预设</summary>
+          <p>保存标准接口地址、协议、模型 ID 和模板。请单独配置密钥和词表。</p>
+          <input type="file" accept=".json" id="modelFile" hidden>
+          <div class="two"><button type="button" id="importModel">导入预设</button><button type="button" id="exportModel">导出预设</button></div>
+        </details>
       </div>
       <div id="policy" class="pane" hidden>
         <div class="two">

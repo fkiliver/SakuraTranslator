@@ -193,6 +193,24 @@ byId('ApiProtocol').onchange = () => {
   url.value = Ini.switchProtocol(url.value,byId('ApiProtocol').value);
   update();
 };
+ModelProfile.attach({
+  read: () => ({
+    endpoint:byId('Endpoint').value.trim(), model:byId('ApiModel').value.trim(),
+    profile:byId('profile').value.toLowerCase(),
+    protocol:byId('ApiProtocol').value === 'Responses' ? 'responses' : 'chat_completions'
+  }),
+  apply(p) {
+    byId('UseApiKey').checked = false;
+    byId('Endpoint').value = p.endpoint;
+    byId('ApiModel').value = p.model;
+    byId('ApiProtocol').value = p.protocol === 'responses' ? 'Responses' : 'ChatCompletions';
+    byId('profile').value = [...byId('profile').options].find(o => o.value.toLowerCase() === p.profile).value;
+    update();
+    byId('Endpoint').focus();
+  },
+  download: (name,value) => download(name,JSON.stringify(value,null,2)),
+  error: notice
+});
 byId('editor').oninput = update;
 byId('editor').onsubmit = e => e.preventDefault();
 update();

@@ -52,6 +52,8 @@ pre b{color:#ffabc1}pre span{color:#a1e3d3}
 .code footer{padding:12px 22px;font:13px/1.6 Consolas,monospace;color:#cfcbdb;overflow-wrap:anywhere}
 details{padding:16px 22px;margin-top:16px}
 summary{font-size:14px;font-weight:600}
+.pane .portable{padding:13px 0;margin:0;border-top:1px solid var(--line)}
+.portable .two{margin-top:12px;gap:10px}
 details p{margin:12px 0 0;overflow-wrap:anywhere}
 .term{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:10px}
 .term input{margin:0}
