@@ -217,6 +217,21 @@ void GameTextChecks()
     Success(host.Create(new()),"猫{0}","小猫"); // old unprotected INI
 }
 
+void PatchFormat()
+{
+    // The JS test writes these same lines. Check them against the host decoder, not a second parser.
+    var helper = typeof(ITranslationContext).Assembly.GetType("XUnity.AutoTranslator.Plugin.Core.Utilities.TextHelper", true)!;
+    var decode = helper.GetMethod("ReadTranslationLineAndDecode",
+        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!;
+    var file = Path.Combine(AppContext.BaseDirectory,"xunity-pairs.json");
+    var pairs = System.Text.Json.JsonSerializer.Deserialize<string[][]>(File.ReadAllText(file))!;
+    foreach (string[] pair in pairs)
+    {
+        var decoded = (string[])decode.Invoke(null, [pair[2]])!;
+        Check(decoded[0] == pair[0] && decoded[1] == pair[1],"XUnity failed to decode the exported correction");
+    }
+}
+
 void Timeout()
 {
     var endpoint = host.Create(new() { ["RequestTimeoutSeconds"] = "1" });
@@ -228,7 +243,7 @@ foreach (var (name, test) in new (string, Action)[] {
     (nameof(ModelAliases), ModelAliases), (nameof(GalTransl), GalTransl),
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
     (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
-    (nameof(GameTextChecks), GameTextChecks), (nameof(Responses), Responses) })
+    (nameof(GameTextChecks), GameTextChecks), (nameof(Responses), Responses), (nameof(PatchFormat), PatchFormat) })
 {
     test();
     Console.WriteLine($"PASS {name}");

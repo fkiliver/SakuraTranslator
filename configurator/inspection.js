@@ -174,7 +174,11 @@ const Inspection = (() => {
       'XUnity 相关记录 ' + (result.xunity ? '有' : '未发现'),
       'Sakura 相关记录 ' + (result.sakura ? '有' : '未发现'),
       '成功请求的调试记录 ' + result.success + ' 条'];
-    for (const item of result.findings) lines.push(item.title + ' × ' + item.count + '，最后见第 ' + item.line + ' 行');
+    if (!result.findings.length)
+      lines.push('没有匹配到已知问题。请核实加载器、插件和游戏中的实际显示。');
+    for (const item of result.findings) {
+      lines.push('',item.title + ' × ' + item.count + '，最后见第 ' + item.line + ' 行',item.tip);
+    }
     return lines.join('\r\n');
   }
   return {pair,encode,parseCache,audit,restoreLines,planPatch,exportPatch,diagnose,summary};

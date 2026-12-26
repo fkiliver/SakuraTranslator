@@ -9,6 +9,7 @@
     <XUnityDir Condition="'$(XUnityDir)' == ''">$(MSBuildThisFileDirectory)../Libraries/XUnity.AutoTranslator-Developer-IL2CPP-5.4.4</XUnityDir>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="xunity-pairs.json" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="SakuraTranslate" HintPath="$(PluginDir)/SakuraTranslate.dll" />
     <Reference Include="XUnity.AutoTranslator.Plugin.Core" HintPath="$(XUnityDir)/XUnity.AutoTranslator.Plugin.Core.dll" />
     <Reference Include="XUnity.AutoTranslator.Plugin.ExtProtocol" HintPath="$(XUnityDir)/XUnity.AutoTranslator.Plugin.ExtProtocol.dll" />

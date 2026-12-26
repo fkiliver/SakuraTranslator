@@ -4,6 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {pair,encode,parseCache,planPatch,exportPatch,audit,restoreLines,diagnose,summary} = require('../configurator/inspection');
 
+test('export the exact lines read by the XUnity integration test', () => {
+  for (const [source,text,line] of require('./xunity-pairs.json')) {
+    assert.equal(exportPatch([{source,text,original:''}]),line+'\r\n');
+    assert.deepEqual(pair(line),{source,text});
+  }
+});
+
 test('XUnity escaping, legacy equality, literal backslashes, unicode and comments', () => {
   assert.deepEqual(pair('色\\=赤=红色\\=red//note'),{source:'色=赤',text:'红色=red'});
   assert.deepEqual(pair('日%3D月=\\u6708\\r\\n星'),{source:'日=月',text:'月\r\n星'});
@@ -80,6 +87,8 @@ test('aggregate log signatures without retaining raw text, names, addresses or c
   assert.equal(r.success,1);
   assert.deepEqual(r.findings.map(x=>[x.line,x.count]),[[6,1],[5,1],[4,2]]);
   assert.doesNotMatch(summary(r)+JSON.stringify(r),/hidden|Private|private-host|user-dialogue|api-key/);
+  assert.match(summary(r),/检查密钥、模型授权/);
+  assert.match(summary(diagnose('unrelated')),/没有匹配到已知问题/);
   assert.equal(diagnose('unrelated').findings.length,0);
   assert.equal(diagnose('Sakura: HTTP 429.').findings[0].title,'请求太频繁');
   assert.equal(diagnose('Sakura: ApiProtocol must be ChatCompletions or Responses.').findings[0].title,'接口协议设置有误');

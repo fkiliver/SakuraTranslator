@@ -240,6 +240,6 @@
   ].join('\n'),true);
   $('logSave').onclick = () => {
     download('Sakura-diagnostics.txt',Inspection.summary(diagnostics));
-    notice('已导出问题类别、次数和行号，不含原始日志。');
+    notice('已导出问题类别、次数、行号和排查建议，不含原始日志。');
   };
 })();
