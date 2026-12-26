@@ -93,6 +93,10 @@ const Inspection = (() => {
 
   // Only known messages and line numbers are returned. Log excerpts may contain paths, keys and game text.
   const rules = [
+    [/Sakura:\s*ApiProtocol must be/i,
+      '接口协议设置有误','检查 [Sakura] 的 ApiProtocol，可填 ChatCompletions 或 Responses。'],
+    [/Sakura:\s*Responses incomplete/i,
+      'Responses 输出未完成','核对模型状态与输出上限。推理模型的上限包含推理用量，未完成的结果不会写入缓存。'],
     [/Sakura:.*(?:Invalid .*Endpoint|Endpoint must be)|Invalid port specified/i,
       '模型地址格式有误','核对 [Sakura] 的 Endpoint。确认 http 或 https、端口和路径，避免填写两次端口。'],
     [/Sakura:.*SAKURA_API_KEY/i,
@@ -100,7 +104,7 @@ const Inspection = (() => {
     [/Sakura:\s*HTTP (401|403)\b/i,
       '服务拒绝访问','检查密钥、模型授权和中转设置。切勿在日志或截图中发送密钥。'],
     [/Sakura:\s*HTTP (404|405)\b/i,
-      '接口或模型未找到','核对完整的聊天接口路径和服务实际提供的模型 ID，留意旧版 /completion 地址。'],
+      '接口或模型未找到','核对协议、完整的接口路径和模型 ID，确认服务支持 /v1/chat/completions 或 /v1/responses。'],
     [/Sakura:\s*HTTP 429\b/i,
       '请求太频繁','将并发数设为 1，恢复 XUnity 频率检查，稍后再试。'],
     [/Sakura:\s*HTTP 3\d\d\b/i,

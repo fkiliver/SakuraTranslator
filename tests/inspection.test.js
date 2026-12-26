@@ -67,5 +67,7 @@ test('aggregate log signatures without retaining raw text, names, addresses or c
   assert.doesNotMatch(summary(r)+JSON.stringify(r),/hidden|Private|private-host|user-dialogue|api-key/);
   assert.equal(diagnose('unrelated').findings.length,0);
   assert.equal(diagnose('Sakura: HTTP 429.').findings[0].title,'请求太频繁');
+  assert.equal(diagnose('Sakura: ApiProtocol must be ChatCompletions or Responses.').findings[0].title,'接口协议设置有误');
+  assert.equal(diagnose('Sakura: Responses incomplete. Check the token budget including reasoning.').findings[0].title,'Responses 输出未完成');
   assert.equal(diagnose('System.UriFormatException: Invalid URI: Invalid port specified.').findings[0].title,'模型地址格式有误');
 });

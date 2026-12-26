@@ -53,6 +53,7 @@ record Request(JsonElement Body, string? Authorization)
 sealed class TestHost : IDisposable
 {
     readonly TcpListener listener = new(IPAddress.Loopback, 0);
+    string path = "";
     public TestHost() => listener.Start();
     public void Dispose() => listener.Stop();
     public Request[] Requests { get; private set; } = [];
@@ -60,7 +61,9 @@ sealed class TestHost : IDisposable
 
     public SakuraTranslateEndpoint Create(Dictionary<string, string> settings)
     {
-        settings["Endpoint"] = $"http://{listener.LocalEndpoint}/v1/chat/completions";
+        path = string.Equals(settings.GetValueOrDefault("ApiProtocol"), "Responses", StringComparison.OrdinalIgnoreCase)
+            ? "/v1/responses" : "/v1/chat/completions";
+        settings["Endpoint"] = $"http://{listener.LocalEndpoint}{path}";
         var endpoint = new SakuraTranslateEndpoint();
         endpoint.Initialize(new Settings(settings));
         return endpoint;
@@ -94,7 +97,7 @@ sealed class TestHost : IDisposable
             await using var stream = client.GetStream();
             // Latin1 gives exactly one char per wire byte, including in the UTF-8 body.
             using var reader = new StreamReader(stream, Encoding.Latin1);
-            if (await reader.ReadLineAsync(token) != "POST /v1/chat/completions HTTP/1.1")
+            if (await reader.ReadLineAsync(token) != $"POST {path} HTTP/1.1")
                 throw new Exception("Unexpected request line");
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             while (await reader.ReadLineAsync(token) is { Length: > 0 } line)

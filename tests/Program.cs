@@ -114,6 +114,41 @@ void Replies()
     }
 }
 
+void Responses()
+{
+    var endpoint = host.Create(new() { ["ApiProtocol"] = "responses", ["ApiModel"] = "my/alias",
+        ["ModelVersion"] = "2.0beta1", ["HistorySize"] = "1", ["ProtectGameText"] = "True",
+        ["UseApiKey"] = "True", ["TemperatureOverride"] = "0.25" });
+    const string final = """{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"「你"},{"type":"output_text","text":"好」"}]}""";
+    const string prefix = """{"status":"completed","output":[""";
+    var ok = new Reply("""{"status":"completed","error":null,"output":[{"type":"reasoning"},{"type":"message","role":"assistant","phase":"commentary","content":[] },""" + final + "]}");
+    var result = host.Run(endpoint, "「こんにちは」", ok);
+    Check(result.Output == "「你好」" && result.Error == null, result.Error ?? "Incomplete final answer");
+    var body = host.Request.Body;
+    Check(body.GetProperty("model").GetString() == "my/alias" && host.Request.Authorization == "Bearer test-only", "Model ID and authentication");
+    Check(body.GetProperty("max_output_tokens").GetInt32() == 512 && !body.GetProperty("store").GetBoolean()
+        && !body.GetProperty("stream").GetBoolean() && body.EnumerateObject().Count() == 5, "Responses fields");
+    Check(body.GetProperty("input")[0].GetProperty("content").GetString()!.EndsWith("「こんにちは」", StringComparison.Ordinal), "Responses source");
+    result = host.Run(endpoint, "「もう一度」", new Reply(prefix + final.Replace("\"status\":\"completed\",","") + "]}"));
+    Check(result.Output == "「你好」", result.Error ?? "Optional status");
+    var history = host.Request.Body.GetProperty("input");
+    Check(history.GetArrayLength() == 3 && history[1].GetProperty("role").GetString() == "assistant" &&
+        history[1].GetProperty("content").GetString() == "「你好」", "Explicit history");
+    foreach (var invalid in new[] { "{}", "null", """{"type":"function_call"}""", final + "," + final,
+        final.Replace("output_text","refusal"), final.Replace("completed","incomplete"),
+        final.Replace("\"completed\"","null"), final.Replace("你","<think>"), final.Replace("你","{0}") })
+    {
+        result = host.Run(endpoint, "「猫」", new Reply(prefix + invalid + "]}"));
+        Check(result.Output == null && result.Error != null, "Invalid Responses message accepted: " + invalid);
+    }
+    result = host.Run(endpoint, "猫", new Reply(prefix.Replace("completed","incomplete") + final + "]}"));
+    Check(result.Output == null && result.Error?.Contains("incomplete") == true, "Incomplete response cached");
+    result = host.Run(endpoint, "猫", new Reply(prefix.Replace("{","{\"error\":{},") + final + "]}"));
+    Check(result.Output == null && result.Error != null, "Provider error accepted");
+    try { host.Create(new() { ["ApiProtocol"] = "invalid" }); throw new Exception("Unknown protocol accepted"); }
+    catch (ArgumentException e) when (e.Message.Contains("ApiProtocol")) { }
+}
+
 void EndpointSettings()
 {
     foreach (var endpoint in new[] { "http://127.0.0.1:8080:8080", "http://localhost:8080v1/chat/completions" })
@@ -192,7 +227,7 @@ foreach (var (name, test) in new (string, Action)[] {
     (nameof(ModelAliases), ModelAliases), (nameof(GalTransl), GalTransl),
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
     (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
-    (nameof(GameTextChecks), GameTextChecks) })
+    (nameof(GameTextChecks), GameTextChecks), (nameof(Responses), Responses) })
 {
     test();
     Console.WriteLine($"PASS {name}");

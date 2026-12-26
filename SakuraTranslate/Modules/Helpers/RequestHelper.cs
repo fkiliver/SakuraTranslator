@@ -38,6 +38,12 @@ namespace SakuraTranslate
             foreach (var prompt in prompts)
                 messages.Add(new JSONObject { ["role"] = prompt.Role, ["content"] = prompt.Content });
 
+            // Keep only explicit local dialogue. Some Responses models reject sampling parameters.
+            if (_useResponses)
+                return string.Format(CultureInfo.InvariantCulture,
+                    "{{\"model\":{0},\"input\":{1},\"max_output_tokens\":{2},\"store\":false,\"stream\":false}}",
+                    new JSONString(_apiModel).ToString(), messages.ToString(), maxTokens);
+
             // XUnity's SimpleJSON formats numbers using the game's culture (e.g. 0,3).
             return string.Format(CultureInfo.InvariantCulture,
                 "{{\"model\":{0},\"messages\":{1},\"temperature\":{2},\"top_p\":{3}," +

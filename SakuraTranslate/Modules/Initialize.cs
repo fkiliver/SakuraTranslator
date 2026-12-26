@@ -23,7 +23,11 @@ namespace SakuraTranslate
                     && n >= min && n <= max ? n : fallback;
             }
 
-            _endpoint = Setting("Endpoint", "http://127.0.0.1:8080/v1/chat/completions");
+            var protocol = Setting("ApiProtocol", "ChatCompletions");
+            _useResponses = string.Equals(protocol, "Responses", StringComparison.OrdinalIgnoreCase);
+            if (!_useResponses && !string.Equals(protocol, "ChatCompletions", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Sakura: ApiProtocol must be ChatCompletions or Responses.");
+            _endpoint = Setting("Endpoint", "http://127.0.0.1:8080/v1/" + (_useResponses ? "responses" : "chat/completions"));
             if (!Uri.TryCreate(_endpoint, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
                 uri.UserInfo.Length != 0)

@@ -15,6 +15,18 @@ test('endpoint hints distinguish malformed ports, likely legacy routes and custo
     assert.equal(Ini.endpointHint('https://example.test:9443' + path), '');
 });
 
+test('change only conventional routes, show protocol mismatches without changing imported URLs', () => {
+  const chat = 'https://example.test/proxy/v1/chat/completions';
+  const responses = 'https://example.test/proxy/v1/responses';
+  assert.equal(Ini.switchProtocol(chat + '/', 'responses'), responses);
+  assert.equal(Ini.switchProtocol(responses, 'ChatCompletions'), chat);
+  assert.match(Ini.endpointHint(chat, 'Responses'), /Responses/);
+  assert.match(Ini.endpointHint(responses), /Chat Completions/);
+  assert.equal(Ini.endpointHint(responses, 'Responses'), '');
+  for (const url of [chat + '?v=1', 'https://example.test/custom', 'https://example.test/?a=/v1/chat/completions'])
+    assert.equal(Ini.switchProtocol(url, 'Responses'), url);
+});
+
 test('read ignores comments and matches sections and keys case-insensitively', () => {
   const text = [
     '  [ SaKUrA ] ; endpoint settings',

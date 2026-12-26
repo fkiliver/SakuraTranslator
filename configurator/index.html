@@ -60,7 +60,11 @@
           <optgroup label="Sakura"><option value="Sakura:2.0beta1">Sakura 2.0 beta 1</option><option value="Sakura:1.0">Sakura 1.0</option><option value="Sakura:0.10">Sakura 0.10</option><option value="Sakura:0.9">Sakura 0.9</option></optgroup></select></label>
         </div>
         <label>模型服务地址<input id="Endpoint" type="url" value="http://127.0.0.1:8080/v1/chat/completions" required spellcheck="false"></label>
-        <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        <div class="two">
+          <label>接口协议<select id="ApiProtocol"><option value="ChatCompletions">Chat Completions</option><option value="Responses">Responses</option></select></label>
+          <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        </div>
+        <p class="hint" id="protocolNote" hidden>仅用于支持 Responses 的模型服务。使用非流式请求并设置 store=false，输出上限包含推理用量。温度和 Top P 设置会保留，不随请求发送。</p>
         <p class="hint">填写服务端 <code>/v1/models</code> 返回的 ID 或启动时指定的别名。切换模板不会加载模型。</p>
         <label class="toggle"><span>启用 API 密钥<small>从游戏进程的 SAKURA_API_KEY 环境变量读取</small></span><input id="UseApiKey" type="checkbox"></label>
         <label class="toggle"><span>输出繁体中文<small>使用 Windows 系统转换，仅影响新译文</small></span><input id="TraditionalChinese" type="checkbox"></label>

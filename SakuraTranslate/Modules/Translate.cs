@@ -9,22 +9,60 @@ namespace SakuraTranslate
 {
     public partial class SakuraTranslateEndpoint
     {
-        private static string ParseReply(string body, int budget, out bool truncated)
+        private static string ReadResponseText(JSONNode root)
+        {
+            if (root["status"].Value != "completed" || root["error"] != null && !root["error"].IsNull ||
+                !root["output"].IsArray) return null;
+            string result = null;
+            var items = root["output"];
+            for (int i = 0; i < items.Count; ++i)
+            {
+                var item = items[i];
+                if (item == null || !item.IsObject) return null;
+                if (item["type"].Value == "reasoning") continue;
+                var status = item["status"];
+                if (item["type"].Value != "message" || item["role"].Value != "assistant" ||
+                    (status != null || status.IsNull) && status.Value != "completed") return null;
+                if (item["phase"].Value == "commentary") continue;
+                if (result != null || !item["content"].IsArray) return null;
+                var builder = new System.Text.StringBuilder();
+                var parts = item["content"];
+                for (int j = 0; j < parts.Count; ++j)
+                {
+                    var part = parts[j];
+                    if (part == null || !part.IsObject || part["type"].Value != "output_text" ||
+                        !part["text"].IsString) return null;
+                    builder.Append(part["text"].Value);
+                }
+                result = builder.ToString();
+            }
+            return result;
+        }
+
+        private static bool IsPlainText(string value) =>
+            value != null && value.Trim().Length > 0 && value.IndexOf('\0') < 0 &&
+            value.IndexOf("<think>", System.StringComparison.OrdinalIgnoreCase) < 0 &&
+            value.IndexOf("</think>", System.StringComparison.OrdinalIgnoreCase) < 0;
+
+        private string ParseReply(string body, int budget, out bool truncated)
         {
             truncated = false;
             if (string.IsNullOrEmpty(body) || !body.TrimEnd().EndsWith("}")) return null;
             JSONNode root;
             try { root = JSON.Parse(body); }
             catch (System.Exception) { return null; }
-            if (root == null || !root.IsObject || !root["choices"].IsArray || root["choices"].Count == 0)
-                return null;
+            if (root == null || !root.IsObject) return null;
+            if (_useResponses)
+            {
+                truncated = root["status"].Value == "incomplete";
+                var text = ReadResponseText(root);
+                return IsPlainText(text) ? text : null;
+            }
+            if (!root["choices"].IsArray || root["choices"].Count == 0) return null;
             var choice = root["choices"][0];
             if (choice == null || !choice.IsObject || !choice["message"].IsObject) return null;
             var content = choice["message"]["content"];
-            if (content == null || !content.IsString || content.Value.Trim().Length == 0) return null;
-            if (content.Value.IndexOf("<think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                content.Value.IndexOf("</think>", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                content.Value.IndexOf('\0') >= 0) return null;
+            if (content == null || !content.IsString || !IsPlainText(content.Value)) return null;
             // SimpleJSON exposes JSON null as the text "null". Keep actual strings distinct.
             var reasonNode = choice["finish_reason"];
             var reason = reasonNode == null || reasonNode.IsNull ? null : reasonNode.Value;
@@ -60,7 +98,10 @@ namespace SakuraTranslate
                 var output = ParseReply(request.Response, GetMaxTokens(requestText), out truncated);
                 if (output == null)
                 {
-                    context.Fail("Sakura: expected plain choices[0].message.content. Use /v1/chat/completions without streaming or thinking tags.");
+                    context.Fail(!_useResponses
+                        ? "Sakura: expected plain choices[0].message.content. Use /v1/chat/completions without streaming or thinking tags."
+                        : truncated ? "Sakura: Responses incomplete. Check the token budget including reasoning."
+                        : "Sakura: expected plain Responses output_text. Check ApiProtocol and Endpoint.");
                     yield break;
                 }
                 output = TranslationHelper.FixTranslationEnd(source, output);

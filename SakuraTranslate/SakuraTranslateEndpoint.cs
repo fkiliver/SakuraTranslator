@@ -13,6 +13,7 @@ namespace SakuraTranslate
         // params
         private string _endpoint;
         private string _apiModel;
+        private bool _useResponses;
         private string _apiKey;
         private int _timeoutSeconds;
         private bool _traditionalChinese;

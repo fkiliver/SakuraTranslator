@@ -64,13 +64,16 @@ function values() {
 
 function update() {
   const preview = byId('preview');
+  const responses = byId('ApiProtocol').value === 'Responses';
+  byId('protocolNote').hidden = !responses;
+  byId('TemperatureOverride').disabled = byId('TopPOverride').disabled = responses;
   preview.replaceChildren();
   byId('filename').textContent = fileName ? '已导入 · ' + fileName : '新建 · ' + byId('loader').value;
   byId('install').textContent = '关闭游戏后，将下载的文件放到游戏目录下的 ' +
     (byId('loader').value === 'Config.ini' ? 'AutoTranslator\\Config.ini' : 'BepInEx\\config\\AutoTranslatorConfig.ini') + '。';
   try {
     const settings = values();
-    const warnings = [Ini.endpointHint(settings.Sakura.Endpoint)];
+    const warnings = [Ini.endpointHint(settings.Sakura.Endpoint,settings.Sakura.ApiProtocol)];
     output = Ini.merge(original,settings);
     snippet = Ini.merge('',settings);
     for (const line of snippet.split('\r\n')) {
@@ -113,6 +116,8 @@ function load(text, name) {
   const map = sections.get('sakura')?.entries;
   const get = (key, fallback = '') => map?.get(key.toLowerCase())?.value ?? fallback;
   const terms = parseTerms(get('Dict') || '{}');
+  const protocol = get('ApiProtocol','ChatCompletions');
+  if (!/^(ChatCompletions|Responses)$/i.test(protocol)) throw Error('不支持该 ApiProtocol，请检查接口协议。');
   const profile = byId('profile');
   const model = get('ModelName','Sakura') + ':' + get('ModelVersion','1.0').replace(/^v/i,'');
   byId('editor').reset();
@@ -131,6 +136,7 @@ function load(text, name) {
     if (el.type === 'checkbox') el.checked = val.toLowerCase() === 'true';
     else if (el.tagName === 'SELECT') el.value = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase())?.value || el.value;
     else if (el.id === 'ApiModel') el.value = val || 'sukinishiro';
+    else if (el.id === 'Endpoint' && !map?.has('endpoint')) el.value = Ini.switchProtocol(val,protocol);
     else el.value = el.type === 'number' ? val.replace(',','.') : val;
   }
   byId('rows').replaceChildren();
@@ -181,6 +187,11 @@ byId('copy').onclick = async () => {
   if (!update()) return;
   try { await navigator.clipboard.writeText(snippet); notice('已复制预览中的配置片段。'); }
   catch { notice('浏览器未开放剪贴板权限，请在预览中手动复制。'); }
+};
+byId('ApiProtocol').onchange = () => {
+  const url = byId('Endpoint');
+  url.value = Ini.switchProtocol(url.value,byId('ApiProtocol').value);
+  update();
 };
 byId('editor').oninput = update;
 byId('editor').onsubmit = e => e.preventDefault();
