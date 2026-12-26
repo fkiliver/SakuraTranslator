@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {pair,encode,parseCache,exportPatch,audit,restoreLines,diagnose,summary} = require('../configurator/inspection');
+const {pair,encode,parseCache,planPatch,exportPatch,audit,restoreLines,diagnose,summary} = require('../configurator/inspection');
 
 test('XUnity escaping, legacy equality, literal backslashes, unicode and comments', () => {
   assert.deepEqual(pair('色\\=赤=红色\\=red//note'),{source:'色=赤',text:'红色=red'});
@@ -36,6 +36,19 @@ test('manual patch includes changed entries only, blocks unsafe edits but leaves
   assert.equal(exportPatch(rows),'「猫」=「小猫」\r\n勇者{{A}}=勇者{{A}}\r\n');
 });
 
+test('merge corrections by exact source, skip existing manual edits, stale entries and unsafe values', () => {
+  const {rows} = parseCache('猫=小猫\n犬=狗\n月{0}=月亮{0}\n鍵=小钥匙');
+  rows[0].text='猫咪';
+  const old = parseCache('猫=小花猫\n犬=小狗\n月{0}=月球\n鍵=小钥匙\n林=森林\nr:.*=X');
+  const {changes,...stats} = planPatch(rows,old);
+  assert.deepEqual(stats,{missing:1,skipped:2,edited:1,same:1});
+  assert.deepEqual(changes,[{row:rows[1],text:'小狗'}]);
+  assert.equal(rows[1].text,'狗');
+  for (const {row,text} of changes) row.text=text;
+  assert.equal(exportPatch(rows),'猫=猫咪\r\n犬=小狗\r\n');
+  assert.equal(planPatch(rows,old).changes.length,0);
+});
+
 test('check runtime tokens, order and line boundaries, distinguish hints from errors', () => {
   for (const token of ['<size=24>','</b>','<color=#fee>','<#abc>','{0:N0}', '{{A}}', '%1$d', 'ZMCZ', '\\n','<sprite name="树">']) {
     assert.deepEqual(audit('夜'+token,'夜晚'+token).errors,[]);
@@ -43,6 +56,8 @@ test('check runtime tokens, order and line boundaries, distinguish hints from er
   }
   assert.ok(audit('花{0}{1}','花{1}{0}').errors.length);
   assert.ok(audit('花\r\n月','花\n月').errors.length);
+  assert.ok(audit('花\n\n月','花\n月\n').errors.length);
+  assert.ok(audit('花','⟦S1⟧花').errors.length);
   assert.deepEqual(audit('花','花').hints,['原译相同']);
   assert.deepEqual(audit('彼女','她です').hints,['残留假名']);
   assert.deepEqual(audit('彼女','她').errors,[]);

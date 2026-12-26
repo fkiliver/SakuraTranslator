@@ -11,12 +11,13 @@ namespace SakuraTranslate.Helpers
     {
         // XUnity templates, composite format arguments, printf arguments and Unity rich text.
         private static readonly Regex Token = new Regex(
-            @"\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z" +
+            @"\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z|⟦S\d+⟧" +
             @"|\{[a-zA-Z_0-9]+(?:,-?\d+)?(?::[^{}\r\n]+)?\}" +
             @"|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sdifuxX]|%\d+" +
             @"|<(?i:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient)\b|#[0-9a-f]{3,8})[^<>\r\n]*>",
             RegexOptions.CultureInvariant);
         private static readonly Regex Marker = new Regex(@"⟦S(\d+)⟧");
+        private static readonly Regex LineBreak = new Regex(@"\r\n?|\n");
         private readonly string _source;
         private readonly List<string> _tokens = new List<string>();
         private List<string> _masked;
@@ -76,6 +77,14 @@ namespace SakuraTranslate.Helpers
             }
             if (index != _tokens.Count) return false;
             if (corrected != null) output = corrected.Append(output, start, output.Length - start).ToString();
+            if (LineBreak.IsMatch(_source))
+            {
+                var sourceLines = LineBreak.Split(_source);
+                var outputLines = LineBreak.Split(output);
+                if (sourceLines.Length != outputLines.Length) return false;
+                for (int i = 0; i < sourceLines.Length; ++i)
+                    if ((sourceLines[i].Trim().Length == 0) != (outputLines[i].Trim().Length == 0)) return false;
+            }
             return true;
         }
 

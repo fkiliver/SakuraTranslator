@@ -58,7 +58,7 @@ const Inspection = (() => {
   }
 
   // Mirror the runtime checks in GameText.cs. Preserve case-sensitive values and token order.
-  const tokens = /\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z|\{[a-zA-Z_0-9]+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sdifuxX]|%\d+|<[^<>\r\n]+>/g;
+  const tokens = /\r\n|[\r\n]|\\[nrt]|\{\{[A-Za-z0-9_]+\}\}|ZM[A-Z]Z|⟦S\d+⟧|\{[a-zA-Z_0-9]+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sdifuxX]|%\d+|<[^<>\r\n]+>/g;
   const rich = /^<(?:\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient)\b|#[0-9a-f]{3,8})/i;
   const controls = s => (s.match(tokens) || []).filter(t => !t.startsWith('<') || rich.test(t));
   function audit(source,text) {
@@ -66,7 +66,10 @@ const Inspection = (() => {
     const left = controls(source), right = controls(text);
     if (!text.trim()) errors.push('译文为空');
     if (/<\/?think>|\0/i.test(text)) errors.push('异常输出');
-    if (left.length !== right.length || left.some((c,i) => c !== right[i])) errors.push('占位符、标签或换行变化');
+    const split = /\r\n?|\n/;
+    const blank = s => s.split(split).map(line => line.trim() ? '1' : '0').join('');
+    if (left.length !== right.length || left.some((c,i) => c !== right[i]) ||
+        (split.test(source) && blank(source) !== blank(text))) errors.push('占位符、标签或换行变化');
     if (text === source) hints.push('原译相同');
     else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(text.replace(tokens,''))) hints.push('残留假名');
     return {errors,hints};
@@ -75,6 +78,22 @@ const Inspection = (() => {
     const separators = source.match(/\r\n|\r|\n/g) || [];
     let i = 0;
     return text.replace(/\r\n|\n|\r/g, () => separators[i++] || '\n');
+  }
+  // An old patch may belong to a different game version. Do not add keys absent from the current cache.
+  function planPatch(rows,previous) {
+    const bySource = new Map(rows.map(row => [row.source,row]));
+    const changes = [];
+    let skipped = previous.skipped, missing = 0, edited = 0, same = 0;
+    for (const entry of previous.rows) {
+      const row = bySource.get(entry.source);
+      if (!row) { missing++; continue; }
+      const text = restoreLines(row.source,entry.text);
+      if (row.text === text) { same++; continue; }
+      if (row.original !== row.text) { edited++; continue; }
+      if (audit(row.source,text).errors.length) { skipped++; continue; }
+      changes.push({row,text});
+    }
+    return {changes,skipped,missing,edited,same};
   }
   function exportPatch(rows) {
     const lines = [];
@@ -158,6 +177,6 @@ const Inspection = (() => {
     for (const item of result.findings) lines.push(item.title + ' × ' + item.count + '，最后见第 ' + item.line + ' 行');
     return lines.join('\r\n');
   }
-  return {pair,encode,parseCache,audit,restoreLines,exportPatch,diagnose,summary};
+  return {pair,encode,parseCache,audit,restoreLines,planPatch,exportPatch,diagnose,summary};
 })();
 if (typeof module !== 'undefined') module.exports = Inspection;

@@ -149,6 +149,28 @@
   $('cachePrev').onclick = () => { page--; render(); };
   $('cacheNext').onclick = () => { page++; render(); };
   bindFile('cacheInput',['cacheOpen','chooseCache'],'proof',loadCache);
+  $('importPatch').onclick = () => $('patchInput').click();
+  $('patchInput').onchange = async event => {
+    const file = event.target.files[0], destination = rows;
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = Ini.decode(await file.arrayBuffer());
+      if (destination !== rows || active !== 'proof') return;
+      const plan = Inspection.planPatch(rows,Inspection.parseCache(text));
+      const counts = '可合并 ' + plan.changes.length + ' 条，已相同 ' + plan.same + ' 条，保留当前修改 ' +
+        plan.edited + ' 条，未匹配 ' + plan.missing + ' 条，跳过规则、重复或异常 ' + plan.skipped + ' 行。';
+      if (!plan.changes.length) { notice(counts); return; }
+      if (!confirm(counts + '\n只合并相同原文的译文。导出文件不含未匹配的旧条目，请备份旧补丁。\n继续合并吗？')) return;
+      for (const {row,text} of plan.changes) { row.text = text; check(row); }
+      unsaved = true;
+      $('cacheFilter').value = 'edited';
+      $('cacheSearch').value = '';
+      page = 0;
+      render();
+      notice('已合并 ' + plan.changes.length + ' 条。可逐条还原。请保留旧补丁备份。');
+    } catch (e) { notice('合并失败。' + e.message); }
+  };
   $('cacheSample').onclick = () => loadCache([
     '「いらっしゃい、{{A}}さん！」=「欢迎，{{A}}！」',
     '魔法書を{0}冊買いますか？=购买魔法书吗？',
