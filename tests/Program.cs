@@ -101,6 +101,8 @@ void Replies()
     result = host.Run(endpoint, "犬", Reply.Text("半", "length"), Reply.Text("小狗"));
     Check(result.Output == "小狗" && host.Requests.Length == 2, "Truncation retry");
     Check(host.Requests[1].Body.GetProperty("frequency_penalty").GetDouble() == 0.2, "Retry penalty");
+    result = host.Run(endpoint, "犬", Reply.Text("", "length"), Reply.Text("小狗"));
+    Check(result.Output == "小狗" && host.Requests.Length == 2, "Truncation before first visible token");
     var truncated = new Reply("""{"choices":[{"message":{"content":"半"}}],"usage":{"completion_tokens":512}}""");
     result = host.Run(endpoint, "犬", truncated, truncated);
     Check(result.Error != null && result.Output == null, "Persistently truncated response cached");
@@ -145,6 +147,16 @@ void Responses()
     Check(result.Output == null && result.Error?.Contains("incomplete") == true, "Incomplete response cached");
     result = host.Run(endpoint, "猫", new Reply(prefix.Replace("{","{\"error\":{},") + final + "]}"));
     Check(result.Output == null && result.Error != null, "Provider error accepted");
+    var retry = host.Create(new() { ["ApiProtocol"] = "Responses", ["FixDegeneration"] = "True" });
+    const string incomplete = """{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}""";
+    result = host.Run(retry, "「こんにちは」", new Reply(incomplete), ok);
+    Check(result.Output == "「你好」" && host.Requests.Length == 2, "Responses budget retry");
+    foreach (var nonRetryable in new[] { incomplete.Replace("max_output_tokens", "content_filter"),
+        """{"status":"incomplete","incomplete_details":null}""", incomplete.Insert(1, "\"error\":{},") })
+    {
+        result = host.Run(retry, "猫", new Reply(nonRetryable));
+        Check(result.Error != null && host.Requests.Length == 1, "Responses refusal or provider error retried");
+    }
     try { host.Create(new() { ["ApiProtocol"] = "invalid" }); throw new Exception("Unknown protocol accepted"); }
     catch (ArgumentException e) when (e.Message.Contains("ApiProtocol")) { }
 }
@@ -262,6 +274,7 @@ void ProperNames()
     var result = host.Run(endpoint, line, Reply.Text("⟦S0⟧「⟦S1⟧魔法师的⟦S2⟧呀⟦S3⟧⟦S4⟧」"));
     Check(result.Output == "星野「`魔法师的${secret(`鍵${n}`)}呀♡`」", "Nested template or name corrupted: " + result.Error);
     var request = host.Request.User;
+    Check(request.Contains("历史翻译：「星野 美嘉」"), "Locally restored dialogue missing from next request");
     Check(request.Contains("专名 星野 女主角") && request.Contains("魔法使い->魔法师") && !request.Contains("星->") &&
         !request.Contains("魔法->") && !request.Contains("鍵") && !request.Contains("secret"), "Glossary exposed script or shorter alias");
     Success(endpoint, "「PHPだ」", "「是PHP」");
@@ -269,6 +282,28 @@ void ProperNames()
         !host.Request.User.Contains("⟦S") && host.Request.User.Contains("星野"), "History leaked a script or partial ASCII match");
     Success(endpoint, "ＨＰ回復", "恢复体力");
     Check(host.Request.User.Contains("HP->体力"), "Fullwidth match lost");
+    var latin = host.Create(new()
+    {
+        ["ModelName"] = "GalTransl", ["ModelVersion"] = "4", ["HistoryMode"] = "Smart", ["HistorySize"] = "1",
+        ["DictMode"] = "MatchOriginalText", ["Dict"] = """{"星乃":["Hoshino","","lock"]}"""
+    });
+    Check(host.Run(latin, "`星乃`").Output == "`Hoshino`", "Latin term turned a display template into a script");
+    Check(host.Run(latin, "「`星乃`」").Output == "「`Hoshino`」", "Quoted Latin term was not restored");
+    Success(latin, "「おはよう」", "「早安」");
+    Check(host.Request.User.Contains("历史翻译：「 Hoshino 」"), "Template text disappeared from history");
+    if (OperatingSystem.IsWindows())
+    {
+        var convert = host.Create(new()
+        {
+            ["TraditionalChinese"] = "True", ["ProtectGameText"] = "True", ["FixDegeneration"] = "True",
+            ["DictMode"] = "Full", ["Dict"] = """{"星乃":["星汉","角色","lock"]}"""
+        });
+        var retry = host.Run(convert, "「{0}の星乃と${fn(\"汉字\")}の字」", Reply.Text("「失败」"),
+            Reply.Text("「⟦S0⟧的⟦S1⟧和⟦S2⟧的汉字」"));
+        Check(retry.Output == "「{0}的星汉和${fn(\"汉字\")}的漢字」", "Retry changed locked name, script or visible text");
+        Check(host.Requests[1].User.Contains("⟦S1⟧->⟦S1⟧ #专名 星汉") &&
+            !host.Requests[1].User.Contains("fn("), "Retry retained stale marker assignments");
+    }
     var index = new TermIndex();
     index.Add("ミカ", "美嘉", "", true);
     index.Add("ﾐｶ", "米卡", "", true);
@@ -316,6 +351,20 @@ void SmartHistory()
     Success(endpoint, "第二章", "第二章");
     Success(endpoint, "「最後」", "「最后」");
     Check(host.Request.Messages.GetArrayLength() == 1, "Context crossed chapter");
+
+    var block = new DialogueHistory(3, 160, 30, true);
+    block.Complete(block.Begin("「過去」", now), "「过去」");
+    var stale = block.Begin("「遅い」", now);
+    var current = block.Begin("「前」\r\n<color=red>第三章</color>\n設定\n「朝だ」\r\n「夜だ」", now);
+    Check(current.Previous.Count == 0, "Multiline chapter inherited old history");
+    block.Complete(current, "「之前」\r\n<color=red>第三章</color>\n设置\n「早晨」\r\n「夜晚」");
+    block.Complete(stale, "「迟到」");
+    var next = block.Begin("「次」", now);
+    Check(next.Previous.Select(x => x.Value).SequenceEqual(new[] { "「早晨」", "「夜晚」" }),
+        "Multiline history leaked menus, stale scenes or reordered dialogue");
+    block.Complete(block.Begin("「日」\n設定", now), "错行");
+    Check(block.Begin("「朝だ」", now).Previous.Single().Value == "「夜晚」",
+        "Unaligned lines or repeated source entered history");
 }
 
 void PatchFormat()

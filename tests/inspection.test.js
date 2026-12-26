@@ -114,3 +114,28 @@ test('term matching skips calls, selects longest names and counts pins', () => {
   assert.equal(syntax.missed(input,syntax.scan('星野和星野和美嘉'),lookup),null);
   assert.throws(()=>syntax.validate('星乃',['${fn()}','','lock']));
 });
+
+test('swapped, repeated and displaced locked names raise a hint, not a format error', () => {
+  const lookup = syntax.dictionary({'星乃':['星野','','lock'],'鈴':['玲','','lock'],'星':['星','','lock']});
+  const source = '星乃と鈴{0}\n星の声';
+  assert.deepEqual(audit(source,'星野和玲{0}\n星的声音',lookup),{errors:[],hints:[]});
+  for (const text of ['玲和星野{0}\n星的声音','星野和玲玲{0}\n星的声音',
+                      '星野{0}和玲\n星的声音','星野和玲{0}星\n的声音']) {
+    const result = audit(source,text,lookup);
+    assert.deepEqual(result.errors,[]);
+    assert.match(result.hints.join(),/锁定译名位置或数量不符/);
+  }
+  assert.match(audit('星乃','星原',lookup).hints.join(),/术语未命中/);
+  assert.deepEqual(audit('星乃の話\nimg/星乃.prefab','星野的故事\nimg/星乃.prefab',lookup).hints,[]);
+});
+
+test('a changed argument or code fence blocks patch export', () => {
+  const lookup = syntax.dictionary({'星乃':['Hoshino','','lock']});
+  assert.deepEqual(audit('`星乃`','`Hoshino`',lookup),{errors:[],hints:[]});
+  assert.ok(audit('`星乃`','`show("Hoshino")`',lookup).errors.length);
+  const source = '`朝の${actor(`月${x}`)}だ`\n```js\nopen("鍵");\n```';
+  const target = source.replace('朝の','清晨的').replace('だ','啊');
+  assert.deepEqual(audit(source,target).errors,[]);
+  for (const text of [target.replace('月','日'),target.replace('鍵','锁'),target.slice(0,-1)])
+    assert.throws(()=>exportPatch([{source,text,original:'',line:8}]),/第 8 行/);
+});

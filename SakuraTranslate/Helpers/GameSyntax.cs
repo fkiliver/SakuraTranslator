@@ -27,19 +27,19 @@ namespace SakuraTranslate.Helpers
         internal static readonly Regex LineBreak = new Regex(@"\r\n?|\n");
         internal static readonly Regex Japanese = new Regex(@"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]");
         private static readonly Regex Resource = new Regex(
-            @"(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:png|jpg|jpeg|bmp|gif|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|wav|mp3|ogg|m4a|ttf|otf|mp4|json|asset|prefab|unity|bundle)$",
+            @"(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:(?![0-9]{3}$)[a-z0-9]{3}|jpeg|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|json|asset|prefab|unity|bundle)$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private static readonly Regex Atom = new Regex(
             @"\G(?:控制符【[0-9]+】|⟦[SM][0-9]+⟧|\{\{[A-Za-z_0-9.:-]+\}\}|ZM[A-Z]Z|" +
             @"\{[A-Za-z0-9_]+(?:,-?[0-9]+)?(?::[^{}\r\n]+)?\}|%%|%(?:[0-9]+\$)?[-+0]?[0-9]*(?:\.[0-9]+)?[sSdDifFuxX]|%[0-9]+)");
         private static readonly Regex Escape = new Regex(@"\G[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])");
-        private static readonly Regex Call = new Regex(@"\G\$?[A-Za-z_][A-Za-z_0-9]*(?:(?:\?\.|\.)[A-Za-z_][A-Za-z_0-9]*)*(?=\(|\[)");
+        private static readonly Regex Call = new Regex(@"\G\$?[A-Za-z_][A-Za-z_0-9]*(?:\??\.[A-Za-z_$][A-Za-z_0-9$]*)*(?=(?:\?\.)?[\[(]|`)");
         private static readonly Regex Member = new Regex(@"\G(?:\?\.|\.)[A-Za-z_$][A-Za-z0-9_$]*");
         private static readonly Regex Tag = new Regex(
             @"\G<(?:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|#[0-9a-f]{3,8}>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Symbol = new Regex(@"\G(?:[♡♥❤⭐♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽]|\ud83d[\udc93\udc95-\udc98\udc9d\udc9e])[\ufe0e\ufe0f]?");
-        private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$]*\s*\(|(?:let|const|var|return|function)\b)|=>",
+        private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[a-z0-9_$]+\s*=>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private const string Quotes = "'\"`";
         private static readonly char[] OpaqueArgument = "\\[(`$\"'".ToCharArray();
@@ -84,14 +84,18 @@ namespace SakuraTranslate.Helpers
             return -1;
         }
 
-        private static int CallEnd(string text, int i)
+        private static int CallEnd(string text, int i, int templateEnd)
         {
             var head = Call.Match(text, i);
-            if (!head.Success || (text[i + head.Length] == '[' && text[i] != '$')) return 0;
+            if (!head.Success || i + head.Length == templateEnd) return 0;
+            bool variable = text[i] == '$';
             i += head.Length;
-            while (i > 0 && i < text.Length)
+            if (text[i] == '[' && !variable && (i + 1 >= text.Length || Quotes.IndexOf(text[i + 1]) < 0)) return 0;
+            while (i > 0 && i < text.Length && i != templateEnd)
             {
-                if (text[i] == '(' || text[i] == '[') i = BalancedEnd(text, i);
+                if (i + 2 < text.Length && text[i] == '?' && text[i + 1] == '.' &&
+                    (text[i + 2] == '(' || text[i + 2] == '[')) i += 2;
+                if (text[i] == '(' || text[i] == '[' || text[i] == '`') i = BalancedEnd(text, i);
                 else
                 {
                     var member = Member.Match(text, i);
@@ -102,7 +106,7 @@ namespace SakuraTranslate.Helpers
             return i;
         }
 
-        internal static List<Part> Scan(string text)
+        internal static List<Part> Scan(string text, List<Part> reference = null)
         {
             int i = 0, templateEnd = -1;
             var parts = new List<Part>();
@@ -142,7 +146,9 @@ namespace SakuraTranslate.Helpers
                         if (end > 0)
                         {
                             var raw = text.Substring(i + 1, end - i - 2);
-                            if (Japanese.IsMatch(raw) && !Code.IsMatch(raw))
+                            // A translated display template can consist entirely of a Latin name.
+                            bool display = reference != null && parts.Count < reference.Count && reference[parts.Count].Value == "`";
+                            if ((display || Japanese.IsMatch(raw)) && !Code.IsMatch(raw))
                             {
                                 templateEnd = end - 1;
                                 end = i + 1;
@@ -159,7 +165,12 @@ namespace SakuraTranslate.Helpers
                 else if ("\\\x1b¥￥".IndexOf(c) >= 0)
                 {
                     i += Escape.Match(text, i).Length;
-                    if (i > start && i < text.Length && "[<(".IndexOf(text[i]) >= 0 && char.IsLetterOrDigit(text[i - 1]))
+                    if (i > start && i < text.Length && text[i - 1] == '$' && text[i] == '{')
+                    {
+                        kind = Kind.Literal;
+                        i = BalancedEnd(text, i);
+                    }
+                    else if (i > start && i < text.Length && "[<(".IndexOf(text[i]) >= 0 && char.IsLetterOrDigit(text[i - 1]))
                     {
                         int end = BalancedEnd(text, i);
                         if (end > 0 && text.IndexOfAny(OpaqueArgument, i + 1, end - i - 2) >= 0) kind = Kind.Literal;
@@ -181,7 +192,7 @@ namespace SakuraTranslate.Helpers
                 if (i == start && (c == '$' || (Word(c) && !char.IsDigit(c) && (i == 0 ||
                     !Word(text[i - 1]) && ".$".IndexOf(text[i - 1]) < 0))))
                 {
-                    int end = CallEnd(text, i);
+                    int end = CallEnd(text, i, templateEnd);
                     if (end != 0) { i = end; kind = Kind.Literal; }
                 }
                 if (i == start)

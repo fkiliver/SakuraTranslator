@@ -54,7 +54,7 @@
     let raw = '';
     termError = '';
     try {
-      if ($('DictMode').value !== 'None') raw = values().Sakura.Dict;
+      if ($('DictMode').value !== 'None') raw = glossaryJson();
     } catch (error) {
       termError = '未启用术语检查。' + error.message;
       notice(termError);

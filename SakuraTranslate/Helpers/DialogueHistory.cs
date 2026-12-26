@@ -9,8 +9,9 @@ namespace SakuraTranslate.Helpers
     internal sealed class DialogueHistory
     {
         private static readonly Regex Scene = new Regex(
-            @"^(?:[#@\[](?:scene|map|event|chapter)\b|(?:第[0-9０-９一二三四五六七八九十百]+[章幕話節]|序章|終章|プロローグ|エピローグ)(?:$|[\s:：・])|[-=─━—*＊◆◇■□※]{3,}$)",
+            @"^(?:[#@\[](?:scene|map|event|chapter)\b|(?:第[0-9０-９一二三四五六七八九十百]+[章幕話節]|序章|終章|プロローグ|エピローグ)(?:$|[\s:：・]))",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Divider = new Regex(@"^[-=─━—*＊◆◇■□※]{3,}$");
         private static readonly Regex Story = new Regex(@"[「『“]|[。！？!?…」』”]$|^[^:：\n]{1,16}[:：].+");
         private static readonly Regex Kana = new Regex(@"[ぁ-ゖ]");
         private readonly int _size, _budget, _timeout;
@@ -22,7 +23,7 @@ namespace SakuraTranslate.Helpers
         internal sealed class Turn
         {
             internal long Scene, Id;
-            internal string Source;
+            internal string[] Sources;
             internal readonly List<Pair> Previous = new List<Pair>();
         }
         private sealed class Entry
@@ -47,35 +48,57 @@ namespace SakuraTranslate.Helpers
                 text.Contains("『") && text.EndsWith("』", StringComparison.Ordinal);
         }
 
-        private static string Plain(string text)
+        private static string Plain(string text, List<GameSyntax.Part> parts)
         {
-            var parts = GameSyntax.Scan(text);
+            if (parts == null) parts = GameSyntax.Scan(text);
             if (parts.Exists(p => p.Type == GameSyntax.Kind.Broken)) return "";
-            return GameSyntax.Visible(text, parts).Trim();
+            return GameSyntax.Visible(text, parts);
         }
 
-        internal Turn Begin(string source, DateTime now)
+        internal Turn Begin(string source, DateTime now, List<GameSyntax.Part> parts = null)
         {
             var turn = new Turn();
             if (_size == 0) return turn;
-            string clean = Plain(source);
-            bool boundary = source.Trim().Length == 0 || source.IndexOf('\f') >= 0 ||
-                Scene.IsMatch(source.Trim()) || Scene.IsMatch(clean);
+            string clean = Plain(source, parts);
+            var lines = GameSyntax.LineBreak.Split(clean);
+            var raw = clean == source ? lines : GameSyntax.LineBreak.Split(source);
+            int first = 0;
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                // Recognize chapter headings through rich text. Decorative dividers are hidden in clean.
+                if (Scene.IsMatch(lines[i].Trim()) || Divider.IsMatch(raw[i].Trim()) ||
+                    lines[i].IndexOf('\f') >= 0) first = i + 1;
+            }
+            bool boundary = first > 0 || source.Trim().Length == 0;
             if (boundary || (now - _last).TotalSeconds > _timeout)
             {
                 _entries.Clear();
                 ++_scene;
             }
-            if (boundary || !Relevant(clean)) return turn;
+            if (!_smart)
+            {
+                // Legacy quote mode stores a complete text box as one turn.
+                if (boundary) return turn;
+                lines = new[] { clean };
+            }
+            bool relevant = false;
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                var line = lines[i].Trim();
+                lines[i] = i >= first && Relevant(line) ? line : null;
+                if (lines[i] != null) relevant = true;
+            }
+            if (!relevant) return turn;
             _last = now;
             turn.Scene = _scene;
-            turn.Id = ++_next;
-            turn.Source = clean;
+            turn.Id = _next;
+            _next += lines.Length;
+            turn.Sources = lines;
             int remaining = _budget;
             for (int i = _entries.Count - 1; i >= 0; --i)
             {
                 var pair = _entries[i].Text;
-                if (pair.Key == clean) continue;
+                if (Array.IndexOf(lines, pair.Key) >= 0) continue;
                 remaining -= pair.Key.Length + pair.Value.Length;
                 if (remaining < 0) break;
                 turn.Previous.Add(pair);
@@ -85,20 +108,28 @@ namespace SakuraTranslate.Helpers
         }
 
         // A delayed reply must not overtake a newer line or revisit a scene that has closed.
-        internal void Complete(Turn turn, string output)
+        internal void Complete(Turn turn, string output, List<GameSyntax.Part> parts = null)
         {
-            if (turn.Source == null || turn.Scene != _scene) return;
-            string clean = Plain(output);
-            if (clean.Length == 0 || clean == turn.Source || clean.Length + turn.Source.Length > _budget) return;
-            int duplicate = _entries.FindIndex(e => e.Text.Key == turn.Source);
+            if (turn.Sources == null || turn.Scene != _scene) return;
+            string clean = Plain(output, parts);
+            var lines = _smart ? GameSyntax.LineBreak.Split(clean) : new[] { clean };
+            if (lines.Length != turn.Sources.Length) return;
+            for (int i = 0; i < lines.Length; ++i)
+                if (turn.Sources[i] != null) Remember(turn.Id + i, turn.Sources[i], lines[i].Trim());
+        }
+
+        private void Remember(long id, string source, string translation)
+        {
+            if (translation.Length == 0 || translation == source || translation.Length + source.Length > _budget) return;
+            int duplicate = _entries.FindIndex(e => e.Text.Key == source);
             if (duplicate >= 0)
             {
-                if (_entries[duplicate].Id >= turn.Id) return;
+                if (_entries[duplicate].Id >= id) return;
                 _entries.RemoveAt(duplicate);
             }
-            int index = _entries.FindIndex(e => e.Id > turn.Id);
+            int index = _entries.FindIndex(e => e.Id > id);
             _entries.Insert(index < 0 ? _entries.Count : index,
-                new Entry { Id = turn.Id, Text = new Pair(turn.Source, clean) });
+                new Entry { Id = id, Text = new Pair(source, translation) });
             if (_entries.Count > _size) _entries.RemoveAt(0);
         }
     }

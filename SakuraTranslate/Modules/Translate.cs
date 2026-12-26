@@ -44,9 +44,11 @@ namespace SakuraTranslate
             value.IndexOf("<think>", System.StringComparison.OrdinalIgnoreCase) < 0 &&
             value.IndexOf("</think>", System.StringComparison.OrdinalIgnoreCase) < 0;
 
-        private string ParseReply(string body, int budget, out bool truncated)
+        private enum ReplyFailure { Invalid, Incomplete, Truncated }
+
+        private string ParseReply(string body, int budget, out ReplyFailure failure)
         {
-            truncated = false;
+            failure = ReplyFailure.Invalid;
             if (string.IsNullOrEmpty(body) || !body.TrimEnd().EndsWith("}")) return null;
             JSONNode root;
             try { root = JSON.Parse(body); }
@@ -54,7 +56,14 @@ namespace SakuraTranslate
             if (root == null || !root.IsObject) return null;
             if (_useResponses)
             {
-                truncated = root["status"].Value == "incomplete";
+                // Only a declared budget limit is retryable. A refusal or provider error is final.
+                if (root["status"].Value == "incomplete")
+                {
+                    failure = (root["error"] == null || root["error"].IsNull) && root["incomplete_details"].IsObject &&
+                        root["incomplete_details"]["reason"].Value == "max_output_tokens"
+                        ? ReplyFailure.Truncated : ReplyFailure.Incomplete;
+                    return null;
+                }
                 var text = ReadResponseText(root);
                 return IsPlainText(text) ? text : null;
             }
@@ -62,14 +71,18 @@ namespace SakuraTranslate
             var choice = root["choices"][0];
             if (choice == null || !choice.IsObject || !choice["message"].IsObject) return null;
             var content = choice["message"]["content"];
-            if (content == null || !content.IsString || !IsPlainText(content.Value)) return null;
+            if (content == null || !content.IsString) return null;
             // SimpleJSON exposes JSON null as the text "null". Keep actual strings distinct.
             var reasonNode = choice["finish_reason"];
             var reason = reasonNode == null || reasonNode.IsNull ? null : reasonNode.Value;
             if (!string.IsNullOrEmpty(reason) && reason != "stop" && reason != "eos" && reason != "length") return null;
-            truncated = reason == "length" || (string.IsNullOrEmpty(reason) && root["usage"].IsObject &&
-                root["usage"]["completion_tokens"].AsInt >= budget);
-            return content.Value;
+            if (reason == "length" || (string.IsNullOrEmpty(reason) && root["usage"].IsObject &&
+                root["usage"]["completion_tokens"].AsInt >= budget))
+            {
+                failure = ReplyFailure.Truncated;
+                return null;
+            }
+            return IsPlainText(content.Value) ? content.Value : null;
         }
 
         public IEnumerator Translate(ITranslationContext context)
@@ -82,12 +95,15 @@ namespace SakuraTranslate
                 context.Fail("Sakura: Unclosed game expression or backtick. Check the source text.");
                 yield break;
             }
-            var turn = _dialogue.Begin(source, System.DateTime.UtcNow);
+            var turn = _dialogue.Begin(source, System.DateTime.UtcNow, format.Parts);
             if (format.Local)
             {
                 string local = format.Request;
                 if (format.TryRestore(ref local, out var localMasked))
+                {
+                    _dialogue.Complete(turn, local, format.RestoredParts);
                     context.Complete(_traditionalChinese ? format.Traditional(localMasked) : local);
+                }
                 else context.Fail("Sakura: Game text mismatch in local glossary.");
                 yield break;
             }
@@ -108,21 +124,21 @@ namespace SakuraTranslate
                     context.Fail("Sakura: " + request.Error);
                     yield break;
                 }
-                bool truncated;
-                var output = ParseReply(request.Response, GetMaxTokens(requestText), out truncated);
+                var output = ParseReply(request.Response, GetMaxTokens(requestText), out var failure);
+                if (output != null) output = TranslationHelper.FixTranslationEnd(source, output);
+                if (failure == ReplyFailure.Truncated || (output != null && output.Trim().Length == 0))
+                {
+                    if (_fixDegeneration && attempt < DEGENERATION_MAX_RETRIES) continue;
+                    context.Fail(_useResponses ? "Sakura: Responses incomplete. Check the token budget including reasoning."
+                        : "Sakura: truncated or empty translation. Increase the token budget.");
+                    yield break;
+                }
                 if (output == null)
                 {
                     context.Fail(!_useResponses
                         ? "Sakura: expected plain choices[0].message.content. Use /v1/chat/completions without streaming or thinking tags."
-                        : truncated ? "Sakura: Responses incomplete. Check the token budget including reasoning."
+                        : failure == ReplyFailure.Incomplete ? "Sakura: Responses incomplete. Check the provider's status."
                         : "Sakura: expected plain Responses output_text. Check ApiProtocol and Endpoint.");
-                    yield break;
-                }
-                output = TranslationHelper.FixTranslationEnd(source, output);
-                if (truncated || output.Trim().Length == 0)
-                {
-                    if (_fixDegeneration && attempt < DEGENERATION_MAX_RETRIES) continue;
-                    context.Fail("Sakura: truncated or empty translation. Increase the token budget.");
                     yield break;
                 }
                 if (!format.TryRestore(ref output, out var masked))
@@ -135,7 +151,7 @@ namespace SakuraTranslate
                     context.Fail("Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.");
                     yield break;
                 }
-                _dialogue.Complete(turn, output);
+                _dialogue.Complete(turn, output, format.RestoredParts);
                 if (_traditionalChinese) output = format.Traditional(masked);
                 if (_debug) XuaLogger.AutoTranslator.Debug($"Sakura: {_modelType}, {source.Length} -> {output.Length} chars, {timer.ElapsedMilliseconds} ms, retries={attempt}");
                 context.Complete(output);

@@ -60,7 +60,7 @@ const Inspection = (() => {
   const syntax = typeof module === 'undefined' ? GameSyntax : require('./game-text.js');
   function audit(source,text,lookup) {
     const errors = [], hints = [];
-    const src = syntax.scan(source), dst = syntax.scan(text);
+    const src = syntax.scan(source), dst = syntax.scan(text,src);
     const left = src.controls, right = dst.controls;
     if (!text.trim()) errors.push('译文为空');
     if (/<\/?think>|\0/i.test(text)) errors.push('异常输出');
@@ -72,7 +72,10 @@ const Inspection = (() => {
     if (text === source && src.plain.trim()) hints.push('原译相同');
     else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(dst.plain)) hints.push('残留假名');
     const missing = syntax.missed(src,dst,lookup);
-    if (missing) hints.push('术语未命中 · '+ missing.join(' → '));
+    if (missing) {
+      const message = dst.parts.some(part=>part.includes(missing[1])) ? '锁定译名位置或数量不符' : '术语未命中';
+      hints.push(message + ' · ' + missing.join(' → '));
+    }
     return {errors,hints};
   }
   function restoreLines(source,text) {

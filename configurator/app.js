@@ -57,6 +57,12 @@ function values() {
       throw Error('请检查 ' + el.id + ' 的值或范围。');
     sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
   }
+  sakura.Dict = glossaryJson();
+  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+}
+
+// Proofreading and glossary export do not depend on endpoint or sampling settings.
+function glossaryJson() {
   const terms = Object.create(null);
   for (const row of document.querySelectorAll('.term')) {
     const [key, target, info] = [...row.querySelectorAll('input:not([type=checkbox])')].map(el => el.value);
@@ -66,8 +72,7 @@ function values() {
     terms[key] = row.querySelector('[type=checkbox]').checked ? [target,info,'lock'] : info ? [target,info] : target;
     GameSyntax.validate(key,terms[key]);
   }
-  sakura.Dict = Object.keys(terms).length ? JSON.stringify(terms) : '';
-  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+  return Object.keys(terms).length ? JSON.stringify(terms) : '';
 }
 
 function update() {
@@ -178,7 +183,8 @@ byId('termFile').onchange = async event => {
   finally { event.target.value = ''; }
 };
 byId('writeTerms').onclick = () => {
-  if (update()) download('glossary.json',values().Sakura.Dict || '{}');
+  try { download('glossary.json',glossaryJson() || '{}'); }
+  catch (error) { notice(error.message); }
 };
 byId('save').onclick = () => {
   if (!update()) return;

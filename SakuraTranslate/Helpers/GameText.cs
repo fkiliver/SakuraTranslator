@@ -11,30 +11,41 @@ namespace SakuraTranslate.Helpers
         private static readonly Regex Marker = new Regex(@"⟦S[0-9]+⟧");
         private static readonly Regex Prose = new Regex(@"[\p{L}\p{N}]");
         private readonly string _source, _terms;
-        private readonly List<GameSyntax.Part> _parts;
+        internal readonly List<GameSyntax.Part> Parts;
+        internal List<GameSyntax.Part> RestoredParts { get; private set; }
         private readonly List<TermIndex.Hit> _locks = new List<TermIndex.Hit>();
         private readonly Dictionary<string, string> _mapped = new Dictionary<string, string>();
         private List<GameSyntax.Part> _expected;
         internal bool Protected { get; private set; }
         internal string Request { get; private set; }
         internal string Hints { get; private set; }
-        internal bool Broken => Protected && _parts.Exists(p => p.Type == GameSyntax.Kind.Broken);
+        internal bool Broken => Protected && Parts.Exists(p => p.Type == GameSyntax.Kind.Broken);
         internal bool Local => Protected && _expected.Count != 0 &&
             !Prose.IsMatch(GameSyntax.Visible(Request, _expected));
 
         internal GameText(string source, bool protect, TermIndex dict, string full)
         {
             _source = source;
-            _parts = GameSyntax.Scan(source);
-            var hints = new List<string>();
-            var seen = new HashSet<string>();
-            foreach (var match in dict.Matches(source, _parts))
+            if (!protect && dict.Empty)
             {
-                if (match.Value.Locked) _locks.Add(match);
-                else if (full == null && seen.Add(match.Value.Key)) hints.Add(match.Value.Hint);
+                Request = source;
+                Hints = "";
+                return;
+            }
+            Parts = GameSyntax.Scan(source);
+            _terms = full ?? "";
+            if (!dict.Empty)
+            {
+                var hints = new List<string>();
+                var seen = new HashSet<string>();
+                foreach (var match in dict.Matches(source, Parts))
+                {
+                    if (match.Value.Locked) _locks.Add(match);
+                    else if (full == null && seen.Add(match.Value.Key)) hints.Add(match.Value.Hint);
+                }
+                if (full == null) _terms = string.Join("\n", hints.ToArray());
             }
             Protected = protect || _locks.Count != 0;
-            _terms = full ?? string.Join("\n", hints.ToArray());
             Prepare(false);
         }
 
@@ -43,17 +54,18 @@ namespace SakuraTranslate.Helpers
         {
             Hints = _terms;
             Request = _source;
-            _expected = _parts;
+            _expected = Parts;
+            RestoredParts = null;
             _mapped.Clear();
-            if (!Protected || Broken) return;
+            if (!Protected || Broken || (Parts.Count == 0 && _locks.Count == 0)) return;
             var reserved = new HashSet<string>();
             foreach (Match m in Marker.Matches(_source)) reserved.Add(m.Value);
             var body = new StringBuilder();
             var hints = new StringBuilder(_terms);
             int p = 0, t = 0, start = 0, id = 0;
-            while (p < _parts.Count || t < _locks.Count)
+            while (p < Parts.Count || t < _locks.Count)
             {
-                bool name = t < _locks.Count && (p == _parts.Count || _locks[t].Start < _parts[p].Index);
+                bool name = t < _locks.Count && (p == Parts.Count || _locks[t].Start < Parts[p].Index);
                 int from, end;
                 string value, note = "";
                 if (name)
@@ -66,7 +78,7 @@ namespace SakuraTranslate.Helpers
                 }
                 else
                 {
-                    var part = _parts[p++];
+                    var part = Parts[p++];
                     if (part.Type == GameSyntax.Kind.Break || (!retry && part.Type == GameSyntax.Kind.Control)) continue;
                     from = part.Index;
                     end = part.End;
@@ -86,9 +98,9 @@ namespace SakuraTranslate.Helpers
             Hints = hints.ToString();
         }
 
-        private static bool SameShape(string original, List<GameSyntax.Part> expected, ref string output)
+        private bool SameShape(string original, List<GameSyntax.Part> expected, ref string output)
         {
-            var actual = GameSyntax.Scan(output);
+            var actual = GameSyntax.Scan(output, expected);
             if (actual.Count != expected.Count) return false;
             int start = 0;
             StringBuilder corrected = null;
@@ -111,6 +123,8 @@ namespace SakuraTranslate.Helpers
                 for (int i = 0; i < before.Length; ++i)
                     if ((before[i].Trim().Length == 0) != (after[i].Trim().Length == 0)) return false;
             }
+            // Reuse token positions in history. Corrected CR/LF sequences may shift the offsets.
+            RestoredParts = corrected == null ? actual : GameSyntax.Scan(output, expected);
             return true;
         }
 
@@ -129,7 +143,7 @@ namespace SakuraTranslate.Helpers
                 ++count;
                 return restored;
             });
-            return count == _mapped.Count && SameShape(_source, _parts, ref output);
+            return count == _mapped.Count && SameShape(_source, Parts, ref output);
         }
 
         // Do not convert script identifiers, sprite names, format arguments or manually locked names.

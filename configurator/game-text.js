@@ -3,15 +3,16 @@
 // Parse literal game syntax without executing expressions. The Python / C# tests share game-syntax.json.
 const GameSyntax = (() => {
   const japanese = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+  const resource = /(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:(?![0-9]{3}$)[a-z0-9]{3}|jpeg|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|json|asset|prefab|unity|bundle)$/i;
   const pairs = {'(':')','[':']','{':'}','<':'>'};
   const quotes = "'\"`";
   const atom = /控制符【\d+】|⟦[SM]\d+⟧|\{\{[\w.:-]+\}\}|ZM[A-Z]Z|\{\w+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%%|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sSdDifFuxX]|%\d+/y;
   const escape = /[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])/y;
-  const call = /\$?[A-Za-z_]\w*(?:(?:\?\.|\.)[A-Za-z_]\w*)*(?=\(|\[)/y;
+  const call = /\$?[A-Za-z_]\w*(?:\??\.[A-Za-z_$][\w$]*)*(?=(?:\?\.)?[\[(]|`)/y;
   const member = /(?:\?\.|\.)[A-Za-z_$][A-Za-z0-9_$]*/y;
   const tag = /<\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|<#[0-9a-f]{3,8}>/iy;
   const symbol = /[♡♥❤⭐💕💗💖💘💝💞💓♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽][\ufe0e\ufe0f]?/uy;
-  const code = /^\s*(?:[$a-z_][\w.$]*\s*\(|(?:let|const|var|return|function)\b)|=>/i;
+  const code = /^\s*(?:[$a-z_][\w.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[\w$]+\s*=>)/i;
   const match = (re,s,i) => { re.lastIndex=i; return re.test(s) ? re.lastIndex : 0; };
 
   function balanced(s,start) {
@@ -37,11 +38,12 @@ const GameSyntax = (() => {
     }
     return -1;
   }
-  function callEnd(s,i) {
+  function callEnd(s,i,templateEnd) {
     let end=match(call,s,i);
-    if (!end || (s[end]==='[' && s[i]!=='$')) return 0;
-    while (end>0 && end<s.length) {
-      if ('(['.includes(s[end])) end=balanced(s,end);
+    if (!end || end===templateEnd || (s[end]==='[' && s[i]!=='$' && !quotes.includes(s[end+1]))) return 0;
+    while (end>0 && end<s.length && end!==templateEnd) {
+      if (s.startsWith('?.(',end) || s.startsWith('?.[',end)) end+=2;
+      if ('([`'.includes(s[end])) end=balanced(s,end);
       else {
         const next=match(member,s,end);
         if (!next) break;
@@ -51,13 +53,18 @@ const GameSyntax = (() => {
     return end;
   }
 
-  function scan(s) {
+  function scan(s,reference) {
     const parts=[], controls=[];
     let i=0, templateEnd=-1, prev=0, broken=false, plain='';
     while (i<s.length) {
       const c=s[i], start=i;
       let end=0;
-      if (c==='\r' || c==='\n') end=i+(s.startsWith('\r\n',i)?2:1);
+      if (i===0 || s[i-1]==='\n' || s[i-1]==='\r') {
+        const lineEnd=match(/[^\r\n]+/y,s,i);
+        if (lineEnd && resource.test(s.slice(i,lineEnd).trim())) end=lineEnd;
+      }
+      if (end) { /* A resource row is a single opaque token. */ }
+      else if (c==='\r' || c==='\n') end=i+(s.startsWith('\r\n',i)?2:1);
       else if (c==='`') {
         if (i===templateEnd) end=i+1;
         else if (s.startsWith('```',i)) {
@@ -67,16 +74,18 @@ const GameSyntax = (() => {
           end=balanced(s,i);
           if (end>0) {
             const raw=s.slice(i+1,end-1);
-            if (japanese.test(raw) && !code.test(raw)) { templateEnd=end-1; end=i+1; }
+            const display=reference?.controls[controls.length]==='`';
+            if ((display || japanese.test(raw)) && !code.test(raw)) { templateEnd=end-1; end=i+1; }
           }
         }
       } else if ('$#%'.includes(c) && s[i+1]==='{') end=balanced(s,i+1);
       else if ('\\\x1b¥￥'.includes(c)) {
         end=match(escape,s,i);
-        if (end && '[<('.includes(s[end]) && /[a-z0-9]/i.test(s[end-1])) end=balanced(s,end);
+        if (end && s[end-1]==='$' && s[end]==='{') end=balanced(s,end);
+        else if (end && '[<('.includes(s[end]) && /[a-z0-9]/i.test(s[end-1])) end=balanced(s,end);
       } else if (c==='<' && match(tag,s,i)) end=balanced(s,i);
       else if ('{%控⟦Z'.includes(c)) end=match(atom,s,i);
-      if (!end && (c==='$' || (/[A-Za-z_]/.test(c) && (!i || !/[\w$.]/.test(s[i-1]))))) end=callEnd(s,i);
+      if (!end && (c==='$' || (/[A-Za-z_]/.test(c) && (!i || !/[\w$.]/.test(s[i-1]))))) end=callEnd(s,i,templateEnd);
       if (!end) end=match(symbol,s,i);
       if (!end) { i++; continue; }
       if (end<0) { broken=true; end=s.length; }
@@ -140,15 +149,33 @@ const GameSyntax = (() => {
   }
   function missed(source,target,lookup) {
     if (!lookup) return null;
-    const required=new Map();
-    for (const term of lookup(source)) {
-      const [,dst,locked]=term;
-      const count=locked ? (required.get(dst)||0)+1 : 1;
-      if (locked) required.set(dst,count);
-      if (target.plain.split(dst).length-1<count) return term.slice(0,2);
+    const terms=lookup(source);
+    if (!terms.length) return null;
+    // Locked names are restored in order, in the same gap between game tokens.
+    // Consume each occurrence once so a longer name cannot also satisfy a shorter one.
+    const locked=terms.filter(t=>t[2]);
+    if (locked.length) {
+      const names=[...new Set(locked.map(t=>t[1]))].sort((a,b)=>b.length-a.length);
+      for (let i=0;i<Math.max(source.parts.length,target.parts.length);i++) {
+        const expected=source.parts.length===1 && i===0 ? locked :
+          lookup({parts:[source.parts[i] || '']}).filter(t=>t[2]);
+        const text=target.parts[i] || '';
+        let next=0;
+        for (let j=0;j<text.length;) {
+          const found=names.find(name=>text.startsWith(name,j));
+          if (!found) { j++; continue; }
+          const wanted=expected[next++];
+          if (!wanted) return locked.find(t=>t[1]===found).slice(0,2);
+          if (found!==wanted[1]) return wanted.slice(0,2);
+          j+=found.length;
+        }
+        if (next<expected.length) return expected[next].slice(0,2);
+      }
     }
+    for (const term of terms)
+      if (!term[2] && !target.parts.some(part=>part.includes(term[1]))) return term.slice(0,2);
     return null;
   }
-  return {scan,validate,dictionary,missed,japanese};
+  return {scan,validate,dictionary,missed,japanese,resource};
 })();
 if (typeof module!=='undefined') module.exports=GameSyntax;
