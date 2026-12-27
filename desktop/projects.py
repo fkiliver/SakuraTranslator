@@ -362,14 +362,14 @@ def read(project, slot, stamp, *, previous=False):
 
 
 def prior_version(project, slot, stamp):
+    """Metadata only. A source update never imports old translations without a preview."""
     with _transaction() as db:
-        return (
-            db.execute(
-                "SELECT 1 FROM drafts WHERE project=? AND slot=? AND stamp<>? LIMIT 1",
-                (project, slot, stamp),
-            ).fetchone()
-            is not None
-        )
+        row = db.execute(
+            "SELECT options FROM drafts WHERE project=? AND slot=? AND stamp<>? "
+            "ORDER BY touched DESC, id DESC LIMIT 1",
+            (project, slot, stamp),
+        ).fetchone()
+        return {"options": json.loads(row["options"])} if row is not None else None
 
 
 def save(
