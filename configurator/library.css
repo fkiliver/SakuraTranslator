@@ -1,5 +1,5 @@
-#gameLibrary{--lib-surface:#fff;--lib-edge:#e0e4eb;--lib-text:#21283c;--lib-tint:#fbecf1;--lib-sub:#66687a;--lib-id:#95305d;width:min(630px,94vw);max-width:96vw;max-height:91dvh;border:1px solid var(--lib-edge);border-radius:20px;padding:24px;background:var(--lib-surface);color:var(--lib-text);overflow:auto;box-shadow:0 16px 64px #10111c44}
-#gameLibrary::backdrop{background:#121427a6;backdrop-filter:blur(3px)}
+#gameLibrary{--lib-surface:#fff;--lib-edge:#dfe5ec;--lib-text:#1c2e42;--lib-tint:#e9f6f2;--lib-sub:#5e6e81;--lib-id:#0a796b;width:min(630px,94vw);max-width:96vw;max-height:91dvh;border:1px solid var(--lib-edge);border-radius:20px;padding:24px;background:var(--lib-surface);color:var(--lib-text);overflow:auto;box-shadow:0 16px 64px #10111c44}
+#gameLibrary::backdrop{background:#11273c66;backdrop-filter:blur(3px)}
 #gameLibrary .libHead,#gameLibrary .libBar,#gameLibrary .libFoot,#libList button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #gameLibrary .libBar,#gameLibrary .libFoot{flex-wrap:wrap}
 #gameLibrary h2{font-size:21px;margin:0}

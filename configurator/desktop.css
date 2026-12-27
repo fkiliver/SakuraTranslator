@@ -5,18 +5,18 @@
 #connection .pageHead,.parameters h2,#game h2,.pageHead{margin:0 0 14px}
 #game h2,.parameters h2,.pageHead h2{font-size:18px;margin-top:0}
 .pageHead h2{margin-bottom:0}
-.pageHead button{font-size:13px;color:var(--accent);background:var(--pink);border-color:transparent;padding:8px 12px}
+.pageHead button{font-size:13px;color:var(--accent);background:var(--tint);border-color:transparent;padding:8px 12px}
 .step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px;position:relative}
 .step+.step{margin-top:24px}
-.step>span{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--pink);color:var(--accent);font-size:14px;font-weight:700}
-.step:not(:last-of-type)::after{content:'';position:absolute;left:16px;top:42px;bottom:-15px;width:1px;background:#f0dbe2}
+.step>span{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--accent);font-size:14px;font-weight:700}
+.step:not(:last-of-type)::after{content:'';position:absolute;left:16px;top:42px;bottom:-15px;width:1px;background:#dfe5ec}
 #game .step h2{margin:2px 0 5px}
 #game p,#game dd,#game h3,#probeResult{overflow-wrap:anywhere}
 #game .step .actions,#gameInfo,#fileChanges,#applyGame,#undoGame{margin-top:12px}
 #game .step .tip,.localStatus{font-size:13px;color:var(--muted);margin-top:7px}
 .localStatus{margin:0;color:var(--green);display:inline-flex;align-items:center;gap:7px}
 .localStatus:before{content:'';border-radius:99px;background:#6bab86;width:8px;height:8px}
-#gameInfo,.installTips,#probePanel{padding:15px 17px;border-radius:12px;background:#faf8fa}
+#gameInfo,.installTips,#probePanel{padding:15px 17px;border-radius:12px;background:#f4f6f9}
 #game h3{font-size:15px;margin:0 0 6px}
 #gameFacts{display:grid;grid-template-columns:58px minmax(0,1fr);font-size:13px;gap:6px 8px;margin:0}
 #gameFacts dd{margin:0}
@@ -65,3 +65,7 @@
  #connection .two{grid-template-columns:minmax(0,1fr)}
  .pageHead{align-items:start}
 }
+.policyTools{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 18px}
+.policyTools>div:first-child{flex:1 1 235px;min-width:0;overflow-wrap:anywhere}
+.policyTools p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+.policyTools .actions{flex-wrap:wrap;gap:8px}

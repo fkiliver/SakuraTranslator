@@ -34,7 +34,7 @@
   $('modelDone').onclick=()=>{
     if (update()) go(desktop?'game':'config');
   };
-  if (!desktop) return;
+  if (!desktop) { ProjectShelf.install('unity',false); return; }
 
   history.replaceState(null,'',location.pathname);
   nav('game').hidden=false;
@@ -154,7 +154,7 @@
     $('bootstrapWarning').hidden=!missing.length;
     info('bootstrapWarning',missing.length?'发现 BepInEx 核心，但未找到 '+missing.join('、')+
       '。助手会保留原加载方式。若未使用自定义启动器，请先确认 BepInEx 能加载。':'');
-    $('gameOutputs').hidden=!game.installed && !game.ini;
+    $('gameOutputs').hidden=!game.installed && !game.ini && !game.project?.draft;
     $('readGameLog').hidden=game.loader!=='BepInEx';
     info('readStatus','点击后读取默认位置的文件，仅在本机分析。');
     info('planTitle',game.installed?'更新翻译插件':'安装预览');
@@ -186,12 +186,14 @@
   }
   async function choose(startup=false,entry={}) {
     const switching=selectedBefore || !!fileName;
+    await journal.flush();
     if (!startup && !GameReview.canSwitch()) return;
     if (!startup && switching && (changed || $('rows').children.length) &&
         !confirm('将按所选游戏重新载入翻译策略和词表。请先导出尚未保存的修改。继续吗？')) return;
     const selected=await call('select',{startup,...entry});
     if (!selected) return;
     GameReview.clear();
+    projectsUI.set(null);policyFor(null);
     const keep=$('reuseModel').checked && $('profile').selectedOptions[0]?.dataset.custom!=='true';
     const model=keep ? [...document.querySelectorAll('#connection [form="editor"]')]
       .filter(el=>el.id!=='UseApiKey').map(el=>[el,el.value]) : [];
@@ -221,29 +223,108 @@
     update();
     if (tested!==JSON.stringify(probeData())) resetTest();
     describe();
+    projectsUI.set(selected.project);policyFor(selected.project);
+    projectsUI.status(selected.project?.draft?'校对进度已保留，读取译文缓存后自动恢复。':'仅在本机记录工程进度');
+    info('readGameCache',selected.project?.draft?'继续校对缓存':'校对该游戏译文');
+    if (selected.project_error) { status(selected.project_error); return; }
     status(keep && (switching || configured)?'已沿用模型和参数。密钥选项已关闭，如需使用请单独开启。':
       configured?'已载入这款游戏自己的模型、翻译策略和词表，请核对服务地址。':'');
+    if (selected.project?.draft && (startup || entry.project)) await readOutput('cache');
   }
   $('selectGame').onclick=()=>run(()=>choose());
-  for (const [id,kind] of [['readGameCache','cache'],['readGameLog','log']]) {
-    $(id).onclick=()=>run(async()=>{
+  async function readOutput(kind) {
       const ticket=game?.ticket || undo;
       if (!ticket) return;
       info('readStatus','正在本机读取…');
       try {
+        await journal.flush();
         const doc=await call('game-output',{ticket,kind});
         if (nav('game').getAttribute('aria-pressed')==='true') {
           GameReview.open(kind,doc);
           window.scrollTo(0,0);
         }
-        info('readStatus','已读取 '+doc.file);
+        info('readStatus',doc.project_error || '已读取 '+doc.file);
       } catch(e) { info('readStatus',e.message); }
-    });
   }
-  GameLibrary.create({
+  for (const [id,kind] of [['readGameCache','cache'],['readGameLog','log']]) {
+    $(id).onclick=()=>run(()=>readOutput(kind));
+  }
+  const library=GameLibrary.create({
     engine:'unity',scan:()=>call('library',{}),
     select:entry=>run(()=>choose(false,entry)),individual:()=>run(()=>choose())
   });
+  const projectsUI=ProjectShelf.create({
+    family:'unity',call,
+    openProject:item=>{go('game');run(()=>choose(false,{project:item.id}));},
+    scan:()=>library.read()
+  });
+  const journal=ProjectShelf.autosave({
+    call,collect:GameReview.changes,status:projectsUI.status,saved:p=>projectsUI.set(p)
+  });
+  GameReview.track(journal);
+  const policyNumbers=['HistorySize','HistoryChars','HistoryTimeoutSeconds'];
+  const policyFlags=['ProtectGameText','FixDegeneration','EnableShortDelay','DisableSpamChecks','Debug'];
+  let policyRev=0;
+  function policyFor(item) {
+    policyRev=item?.policy || 0;
+    $('policyTools').hidden=!item;
+    $('loadStrategy').disabled=!policyRev;
+    if (item) {
+      info('policyTitle',item.name+' · 工程策略');
+      info('policyStatus',policyRev?'本机有已保存的策略和词表。载入后可在右侧核对。':'只保存翻译策略和术语表，不包含模型地址、密钥或完整 INI。');
+    }
+  }
+  function captureStrategy() {
+    const options={
+      HistoryMode:$('HistoryMode').value,DictMode:$('DictMode').value,
+      Dict:JSON.parse(glossaryJson() || '{}'),
+      KeepOriginal:Ini.keepLabels(Ini.keepJson($('keepLabels').value))
+    };
+    for (const id of policyNumbers) {
+      if (!$(id).validity.valid) throw Error('请先检查剧情上下文的数字范围。');
+      options[id]=Number($(id).value);
+    }
+    for (const id of policyFlags) options[id]=$(id).checked;
+    return options;
+  }
+  async function strategy(save) {
+    const ticket=game?.ticket || undo;
+    if (!ticket || pending || !projectsUI.active()) return;
+    pending=true;
+    $('saveStrategy').disabled=$('loadStrategy').disabled=true;
+    try {
+      if (save) {
+        const options=captureStrategy();
+        const out=await call('projects/strategy/save',{ticket,rev:policyRev,options});
+        projectsUI.set(out.project);
+        policyFor(out.project);
+        info('policyStatus','已保存到本机工程，游戏配置未改动。接入时请先核对安装预览。');
+      } else {
+        const out=await call('projects/strategy',{ticket});
+        if (!out.options) throw Error('本机还没有保存过这个工程的策略。');
+        const options=out.options;
+        const terms=parseTerms(JSON.stringify(options.Dict));
+        const labels=Ini.keepLabels(JSON.stringify(options.KeepOriginal));
+        if (!confirm('载入「'+projectsUI.active().name+'」的工程策略和 '+terms.length+' 个词条？将替换页面中的翻译策略和术语表，模型连接不变。')) return;
+        for (const id of [...policyNumbers,'HistoryMode','DictMode']) $(id).value=options[id];
+        for (const id of policyFlags) $(id).checked=options[id];
+        $('keepLabels').value=labels.join('\n');
+        $('rows').replaceChildren();
+        for (const term of terms) addTerm(...term);
+        policyRev=out.rev;
+        $('editor').dispatchEvent(new Event('input'));
+        info('policyStatus','策略与 '+terms.length+' 个词条已载入，游戏配置未改动。');
+      }
+    } catch(e) { info('policyStatus',e.message); }
+    finally {
+      pending=false;
+      $('saveStrategy').disabled=false;
+      $('loadStrategy').disabled=!policyRev;
+    }
+  }
+  $('saveStrategy').onclick=()=>strategy(true);
+  $('loadStrategy').onclick=()=>strategy(false);
+  $('pcCommit').onclick=()=>{if(journal.ref()){journal.mark();journal.flush().catch(()=>{});}};
   $('prepare').onclick=()=>run(async()=>{
     invalidate();
     if (!game || !update()) throw Error('请先核对模型和配置。');
@@ -283,6 +364,9 @@
     const ticket=approval;
     invalidate();
     const done=await call('apply',{ticket});
+    projectsUI.set(done.project);
+    policyFor(done.project);
+    if (done.project_error) projectsUI.status(done.project_error,true);
     undo=done.undo;
     $('undoGame').hidden=false;
     $('gameOutputs').hidden=false;
@@ -298,7 +382,9 @@
   });
   $('undoGame').onclick=()=>run(async()=>{
     if (!undo || !confirm($('undoGame').textContent+'？请确认已退出游戏。会还原上次更新并移除上次新增的文件。文件如有改动则停止。')) return;
+    await journal.flush();
     await call('undo',{ticket:undo});
+    GameReview.clear();projectsUI.set(null);policyFor(null);
     undo=null; game=null; invalidate();
     $('undoGame').hidden=$('gameInfo').hidden=true;
     $('packages').replaceChildren();
@@ -320,5 +406,6 @@
       update();refresh();
     });
     await choose(true);
+    if (!game && nav('game').getAttribute('aria-pressed')==='true') await projectsUI.open();
   });
 })();

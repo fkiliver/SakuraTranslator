@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import receipts
+from . import projects, receipts
 from .game import detect, identity
 from .install import Install
 from .library import scan
@@ -45,6 +45,8 @@ ASSETS = {
     "desktop.css",
     "library.js",
     "library.css",
+    "projects.js",
+    "projects.css",
 }
 
 
@@ -53,6 +55,7 @@ class Form(BaseModel):
 
 
 class Selection(Form):
+    project: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     startup: bool = False
     library: str | None = None
     index: int | None = Field(default=None, strict=True, ge=0)
@@ -64,6 +67,39 @@ class Ticket(Form):
 
 class GameOutput(Ticket):
     kind: Literal["cache", "log"]
+
+
+class ReviewChanges(Ticket):
+    rev: int = Field(ge=0)
+    edits: list[tuple[str, str, str, bool]]
+    total: int = Field(ge=0)
+    done: int = Field(ge=0)
+    alerts: int = Field(ge=0)
+    modified: int = Field(ge=0)
+    exported: bool = False
+
+
+class Strategy(Form):
+    """Deliberate allowlist. Provider, host, key, raw INI and service options never enter the database."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    HistoryMode: Literal["Dialogue", "Smart", "Story"]
+    HistorySize: int = Field(ge=0, le=10)
+    HistoryChars: int = Field(ge=16, le=32768)
+    HistoryTimeoutSeconds: int = Field(ge=1, le=3600)
+    ProtectGameText: bool
+    FixDegeneration: bool
+    EnableShortDelay: bool
+    DisableSpamChecks: bool
+    Debug: bool
+    KeepOriginal: list[str]
+    DictMode: Literal["None", "MatchOriginalText", "Full"]
+    Dict: dict[str, str | list[str]]
+
+
+class StrategySave(Ticket):
+    rev: int = Field(ge=0)
+    options: Strategy
 
 
 class Prepare(Ticket):
@@ -79,6 +115,7 @@ class Session:
         self.plugins, self.offline = bundle or resources()
         self.plan = self.last = None
         self.selection = self.approval = self.undo_id = None
+        self.project = self.cache_ticket = None
         self.lock = threading.Lock()
 
     @contextmanager
@@ -99,10 +136,18 @@ class Session:
         if root is None:
             return None
         self.library = scan(root, "unity")
+        try:
+            projects.remember(self.library)
+        except ValueError as exc:
+            return dict(self.library.describe(), project_error=str(exc))
         return self.library.describe()
 
     def select(self, body):
-        if body.library is not None or body.index is not None:
+        if body.project is not None:
+            if body.library is not None or body.index is not None or body.startup:
+                raise HTTPException(422, "请只选择一个工程。")
+            root = projects.resolve(body.project, "unity")
+        elif body.library is not None or body.index is not None:
             if not self.library or body.startup:
                 raise HTTPException(409, "请重新扫描游戏库。")
             root = self.library.resolve(body.library, body.index)
@@ -128,7 +173,18 @@ class Session:
         ):
             self.last = receipts.recover(game)
         self.undo_id = secrets.token_hex(16) if self.last else None
+        self.cache_ticket = None
+        self.project = None
+        project_error = None
+        try:
+            self.project = projects.register(
+                game.root, "unity", game.runtime, game.path(game.plugin).is_file()
+            )
+        except ValueError as exc:
+            project_error = str(exc)
         return dict(
+            project=self.project,
+            project_error=project_error,
             ticket=self.selection,
             directory=directory,
             ini=text,
@@ -157,7 +213,10 @@ class Session:
         backup = self.plan.apply()
         self.last, self.plan = self.plan, None
         self.undo_id = secrets.token_hex(16)
+        issue = self.sync_project(True)
         return {
+            "project": self.project,
+            "project_error": issue,
             "backup": backup,
             "undo": self.undo_id,
             "files": len(self.last.applied),
@@ -197,12 +256,67 @@ class Session:
             text = decode(data)
         except ValueError:
             raise ValueError("该文件不是 UTF-8 或带 BOM 的 UTF-16 文本。") from None
-        return {"text": text, "file": name, "game": game.name}
+        result = {"text": text, "file": name, "game": game.name}
+        if body.kind == "cache" and self.project:
+            try:
+                saved = projects.read(self.project["id"], "cache", "unity")
+                self.cache_ticket = secrets.token_hex(16)
+                result["binding"] = dict(ticket=self.cache_ticket, project=self.project, **saved)
+            except ValueError as exc:
+                result["project_error"] = str(exc)
+        return result
+
+    def strategy(self, body):
+        if not self.project or body.ticket not in (self.selection, self.undo_id):
+            raise HTTPException(409, "当前工程已切换，请重新选择游戏。")
+        key = self.project["id"]
+        if isinstance(body, StrategySave):
+            result = projects.strategy(key, rev=body.rev, options=body.options.model_dump())
+            self.project = result["project"]
+            return result
+        result = projects.strategy(key)
+        if result["options"] is not None:
+            try:
+                Strategy.model_validate(result["options"])
+            except ValueError:
+                raise ValueError("这份策略已损坏，请重新保存。") from None
+        return result
+
+    def save_review(self, body):
+        if not self.project or not self.cache_ticket or body.ticket != self.cache_ticket:
+            raise HTTPException(409, "缓存来源已变化，请先导出补丁再打开对应工程。")
+        if any(not src or "\0" in src for src, *_ in body.edits):
+            raise ValueError("缓存原文无效。")
+        result = projects.save(
+            self.project["id"],
+            "cache",
+            "unity",
+            body.rev,
+            body.edits,
+            done=body.done,
+            total=body.total,
+            alerts=body.alerts,
+            modified=body.modified,
+            exported=body.exported,
+        )
+        self.project = result["project"]
+        return result
+
+    def sync_project(self, installed):
+        # Installation / undo is authoritative even if the independent project database is read-only.
+        if self.project:
+            try:
+                self.project = projects.connected(self.project["id"], installed)
+            except ValueError as exc:
+                return str(exc)
+        return None
 
     def undo(self, body):
         if self.undo_id != body.ticket or not self.last:
             raise HTTPException(409, "没有可以撤销的安装。")
         self.last.undo()
+        self.sync_project(self.last.game.path(self.last.game.plugin).is_file())
+        self.cache_ticket = None
         receipts.forget(self.last.game, self.last.backup)
         self.last = self.plan = None
         self.undo_id = self.approval = self.selection = None
@@ -248,7 +362,30 @@ def create_app(port, token, session):
 
     @app.exception_handler(ValueError)
     def failure(request, error):
-        return JSONResponse({"detail": str(error)}, 422)
+        return JSONResponse({"detail": str(error)}, 409 if isinstance(error, projects.Conflict) else 422)
+
+    @app.post("/api/projects/list")
+    def list_projects(body: Form):
+        return projects.catalog("unity")
+
+    @app.post("/api/projects/edit")
+    def edit_project(body: projects.ProjectEdit):
+        return projects.edit(body, "unity")
+
+    @app.post("/api/projects/strategy")
+    def read_strategy(body: Ticket):
+        with session.exclusive():
+            return session.strategy(body)
+
+    @app.post("/api/projects/strategy/save")
+    def save_strategy(body: StrategySave):
+        with session.exclusive():
+            return session.strategy(body)
+
+    @app.post("/api/projects/save")
+    def save_review(body: ReviewChanges):
+        with session.exclusive():
+            return session.save_review(body)
 
     @app.post("/api/library")
     def library(body: Form):

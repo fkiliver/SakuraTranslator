@@ -1,0 +1,328 @@
+/* Desktop and offline configurator share one workspace, including keyboard focus and contrast. */
+.studio {
+  --rail:198px; --gutter:28px; --accent:#08786b; --tint:#e9f6f2; --ink:#182c42;
+  --line:#dfe5eb; --muted:#607186; --subtle:#f6f8fb; --edge:#ccd5df;
+  --surface:#fff; --navy:#15283e; --teal-ink:#076559;
+  padding-left:var(--rail); min-height:100vh; background:#f3f6fa; color:var(--ink);
+  font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums; color-scheme:light;
+}
+.studio [hidden] {display:none!important}
+.studio button,.studio :is(input:not([type="checkbox"]),select,textarea) {
+  border-radius:6px; font-size:13px; line-height:1.45; min-width:0;
+}
+.studio button {padding:8px 13px; gap:7px; font-weight:550; transition:background .12s,border-color .12s}
+.studio button:enabled:hover {border-color:#88bcaf; color:var(--teal-ink); background:#edf8f5}
+.studio button.primary {background:var(--accent); color:white; border-color:var(--accent)}
+.studio button.primary:enabled:hover {color:#fff; background:#076456; border-color:#076456}
+.studio button:disabled {opacity:.53;cursor:default}
+.studio :is(input:not([type="checkbox"]),select,textarea) {border:1px solid var(--edge); padding:8px 10px; background:white; height:auto}
+.studio :is(input:not([type="checkbox"]),select) {min-height:36px}
+.studio :is(button,select,input,textarea,summary,a):focus-visible {outline:3px solid #45b4ae75;outline-offset:1px}
+.studio :is(input,textarea,select):focus {border-color:var(--accent)}
+.studio h1 {font-size:24px; font-weight:650; line-height:1.45; letter-spacing:0; margin:0}
+.studio h2 {font-size:16px; font-weight:650; line-height:1.6; letter-spacing:0}
+.studio p {font-size:13px;line-height:1.7}
+.studio :is(.card,.panel,dialog) {border-radius:9px;box-shadow:0 1px 2px #18355005}
+.studio dialog {box-shadow:0 14px 54px #12263a29}
+.studio dialog::backdrop {background:#12273e66; backdrop-filter:blur(2px)}
+.studio .wrap,.studio #modelPage,.projectSheet {
+  max-width:1580px; margin:0 auto; padding:24px var(--gutter) 38px; min-width:0;
+}
+.studio .stIcon {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.studio .studioNav {
+  background:var(--navy); position:fixed; inset:0 auto 0 0; width:var(--rail); padding:0 13px;
+  display:flex; flex-direction:column; align-items:stretch; z-index:20; overflow:auto;
+  color:#dee9f3; border:0; border-radius:0;
+}
+.stBrand,.stLocal,.studioTop,.stTrail,#studioTools {display:flex;align-items:center}
+.stBrand {gap:11px;font-size:17px;font-weight:650;padding:23px 10px;color:#fff;border-bottom:1px solid #ffffff1a;line-height:1.35}
+.stBrand svg {width:33px;height:33px;flex:none}
+.stBrand small {display:block;font-size:12px;font-weight:400;color:#b1c1d4;margin:2px 0 0;line-height:1.4}
+.studio .studioNav nav,.studio .studioNav #modes {
+  display:flex; flex:1; flex-direction:column; align-items:stretch; margin:0;
+  width:100%; background:transparent; gap:4px; padding:0 0 20px; border:0; flex-wrap:nowrap;
+}
+.stGroup {font-size:11px;font-weight:550;letter-spacing:1px;color:#9badc2;padding:23px 12px 6px}
+.studio .studioNav :is(nav,#modes) button,.studio .studioNav :is(nav,#modes) button[aria-pressed=true] {
+  display:flex; align-items:center; justify-content:flex-start; padding:11px 13px; gap:12px; text-align:left;
+  background:transparent; color:#cfdaea; border:none; font-size:14px; border-radius:6px; white-space:nowrap; font-weight:500;
+  flex:none; width:100%; margin:0; min-height:40px;
+}
+.studio .studioNav :is(nav,#modes) button:enabled:hover {background:#223a54;color:white}
+.studio .studioNav :is(nav,#modes) button[aria-current=page] {color:#f6fffd;background:#234959;font-weight:650;box-shadow:inset 3px 0 #4cd5bd}
+.studioNav [aria-current=page] svg {color:#68e5ce}
+.stLocal {padding:18px 12px;gap:10px;border-top:1px solid #ffffff1a;font-size:12px;color:#b1c1d5;white-space:nowrap}
+.studioTop {
+  min-height:59px; justify-content:space-between; padding:10px var(--gutter); gap:10px;
+  background:white; border-bottom:1px solid var(--line); z-index:8; position:sticky; top:0;
+}
+.stTrail {font-size:13px;gap:11px;color:var(--muted)}
+.stTrail strong {font-size:13px;font-weight:600;color:var(--ink);margin:0}
+.stTrail .stIcon {width:13px;height:13px;color:#8395ab}
+.studioTop .actions {gap:10px}
+.studioTop button {padding-block:7px}
+.studio.catalogMode :is(main:not(#projectShelf),#modelPage,#studioTools),
+.studio.unityStudio:not([data-section=game]):not([data-section=proof]):not([data-section=logs]) #projectBar {display:none!important}
+
+/* Engineering tools */
+.studio :is(.hero,.banner,.pageTitle) {margin:0 0 18px;border:0;border-radius:0;padding:0;box-shadow:none;background:none}
+.studio :is(.hero,.banner):before,.studio :is(.overline,.tag) {display:none}
+.studio :is(.hero,.banner) p {margin:5px 0 0;max-width:none;width:auto;font-size:13px;line-height:1.65;color:var(--muted)}
+.studio .hero br {display:none}
+.studio .banner .group {margin-top:14px}
+.studio .banner button {padding:9px 14px;font-size:13px}
+.studio :is(.hero,.banner) h1,.studio .pageTitle h1 {font-size:23px;font-weight:650;margin:0}
+.studio .bar {background:white;border:1px solid var(--line);margin:0 0 16px;padding:10px 16px;border-radius:9px}
+.studio .chip {width:32px;height:32px;border-radius:6px}
+.studio .chip svg {width:18px;height:18px}
+.studio #edit {padding:0;font-size:13px}
+.studio #edit small {font-size:12px}
+.studio #project {padding:0 0 14px;border:0}
+.studio #project h2 {font-size:19px}
+.studio #project p {margin:2px 0 0}
+.studio .toolbar,.studio .pages {padding:15px 18px}
+.studio #modelPanel,.studio .grid {gap:18px}
+.studio .settingCard,.studio .scan,.studio .pane {padding:20px}
+.studio .settingCard .row,.studio .pageHead {flex-wrap:wrap}
+.studio #empty {padding:40px 14px}
+.studio #empty svg {display:none}
+.studio .card #preview {border-radius:0}
+.studio .priorEdit {font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff7e7;border:1px solid #f3dcb5;padding:7px;color:#84520a;border-radius:5px}
+.reviewActions {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.studio .reviewActions button[aria-pressed=true] {background:var(--tint);color:var(--teal-ink)}
+.studio .reviewActions button {font-size:12px;padding:5px 8px}
+.studio .projectBar {
+  display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:space-between;
+  margin:0 0 16px; background:white; border:1px solid var(--line); border-left:3px solid #159681;
+  border-radius:7px; padding:12px 15px;
+}
+.pcCurrent {flex:1 1 230px; min-width:0; overflow-wrap:anywhere}
+.pcCurrent b {display:block;font-weight:650}
+.pcCurrent small,#pcSaved {display:inline;font-size:12px;line-height:1.6;color:var(--muted)}
+#pcSaved {margin-left:10px;color:var(--teal-ink)}
+#pcSaved.pcProblem {color:#ae3643;font-weight:600}
+.projectBar button {padding:7px 11px;font-size:12px}
+.pcTop,.pcTools,.pcInspector,.pcTools label {display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.pcTop,.pcInspector,.pcCount {justify-content:space-between}
+.pcTop {margin-bottom:18px}
+.pcTop button {padding:9px 16px}
+#pcTotals,#pcBoard,#pcEditor {
+  background:var(--surface);border:1px solid var(--line);border-radius:9px;min-width:0;
+  box-shadow:0 1px 2px #203e6705;overflow:hidden;
+}
+#pcTotals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0;margin-bottom:18px}
+.studio .pcMetric {
+  justify-content:flex-start; text-align:left; gap:14px; position:relative; margin:0 10px;
+  background:white; color:var(--ink); border:none; padding:7px 14px; height:auto;
+}
+.pcMetric:not(:last-child)::after {content:"";position:absolute;right:-10px;height:80%;width:1px;background:var(--line)}
+.pcMetric svg {width:38px!important;height:38px!important;padding:9px;border-radius:9px;color:#2964b3;background:#eaf2ff}
+#pcTotal-active svg {color:#6957b1;background:#f2effc}
+#pcTotal-review svg {color:#ae6906;background:#fff4df}
+#pcTotal-done svg {color:#08786b;background:#e3f6ef}
+.pcMetric small {display:block;line-height:1.5;color:var(--muted);margin:0;font-size:12px;font-weight:500}
+.pcMetric b {display:block;font-size:24px;line-height:1.35;font-weight:650}
+.pcGrid {display:grid;grid-template-columns:minmax(0,1fr) 272px;gap:16px;align-items:start}
+.pcGrid:not(:has(#pcEditor:not([hidden]))) {grid-template-columns:minmax(0,1fr)}
+.pcFilters {padding:14px 15px;border-bottom:1px solid var(--line);gap:9px}
+.pcQuery {position:relative;flex:1 1 145px;min-width:0}
+.pcQuery .stIcon {width:16px;position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#76869a}
+.studio #pcSearch,.studio .pcFilters select,.studio #pcReload {width:auto;padding:7px 9px;margin:0;font-size:13px;height:35px;min-height:35px;background:#fff}
+.studio #pcSearch {width:100%;padding-left:34px}
+.studio #pcReload {width:35px}
+.studio #pcReload:hover {background:var(--tint)}
+.pcRow {
+  display:grid; grid-template-columns:minmax(110px,1.55fr) minmax(72px,.66fr) minmax(100px,1fr) minmax(88px,.77fr) 56px;
+  gap:12px; padding:13px 17px; align-items:center; min-height:69px; border-bottom:1px solid #e9edf2; cursor:pointer;
+}
+#pcHead {min-height:38px;padding-block:9px;background:var(--subtle);font-size:12px;font-weight:550;color:var(--muted);cursor:default;border-color:var(--line)}
+.pcRow>:last-child {justify-self:end}
+#pcList .pcRow:hover {background:#f6fafc}
+#pcList .selected,#pcList .selected:hover {background:#edf8f6;box-shadow:inset 3px 0 #148c7a}
+.pcCell {min-width:0;max-width:100%}
+.studio .pcRow button {display:block;background:none;color:inherit;border:0;padding:0;text-align:left;max-width:100%}
+.studio .pcRow .pcName {width:100%}
+.pcName span {display:flex;align-items:center;gap:5px;max-width:100%}
+.pcName b,.pcRow small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.pcName b {font-size:14px;font-weight:600}
+.pcName .stIcon {color:#cc890d;width:14px;height:14px;fill:#ffdc87}
+.pcRow small {color:var(--muted);font-size:12px;line-height:1.6;margin:3px 0 0;font-weight:400}
+.pcRow .pcMemo {color:var(--teal-ink)}
+.pcRow .pcState {font-size:12px;font-weight:500;line-height:1.65;display:inline-flex;align-items:center;border-radius:5px;padding:2px 8px;color:#566579;background:#edf1f6;white-space:nowrap}
+.pcState[data-tone=live] {background:#e6effe;color:#235fab}
+.pcState[data-tone=warn] {background:#fff1db;color:#9d6007}
+.pcState[data-tone=good] {background:#dff4ec;color:var(--teal-ink)}
+.pcRow .pcWarning {color:#985908;font-size:11px}
+.pcStats small,.pcRow .pcTime {margin:0}
+.pcStats progress {display:block;margin:5px 0 0;border:0;border-radius:5px;overflow:hidden;height:5px;width:100%;max-width:142px;accent-color:#109584;background:#dfe7ee}
+.pcStats progress::-webkit-progress-bar {background:#dce6ed}
+.pcStats progress::-webkit-progress-value {background:#129381}
+.studio .pcRow .pcAction {font-size:13px;color:var(--accent);padding:5px}
+.pcCount {min-height:42px;font-size:12px;color:var(--muted);padding:10px 16px}
+.pcCount button {padding:4px 10px}
+#pcFoot {margin:14px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+#pcEditor {padding:0 17px 17px;position:sticky;top:75px;overflow-wrap:anywhere}
+.pcInspector {padding:14px 17px;margin:0 -17px 16px;border-bottom:1px solid var(--line)}
+.pcInspector h2 {font-size:15px}
+#pcDirty {font-size:12px;color:#975908}
+#pcDetails>b {font-size:16px;display:block;line-height:1.45}
+.pcPath {display:block;font-size:12px;color:var(--muted);margin:4px 0 0}
+.pcFacts {display:grid;grid-template-columns:56px minmax(0,1fr);gap:7px 10px;line-height:1.6;font-size:12px;margin:13px 0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.pcFacts dt {color:var(--muted)}
+.pcFacts dd {margin:0}
+#pcEditor>label {display:block;font-size:13px;font-weight:550;margin:13px 0;color:var(--ink)}
+#pcEditor select,#pcEditor textarea {font-size:13px;font-family:inherit;font-weight:400;line-height:1.5;width:100%;resize:vertical;display:block;margin:6px 0 0;padding:8px 9px;color:var(--ink)}
+#pcEditor textarea {min-height:72px}
+#pcEditor .pcFlags {gap:18px;margin:14px 0 18px}
+#pcEditor .pcFlags label {flex-wrap:nowrap;cursor:pointer;gap:7px;margin:0;font-size:13px;font-weight:400}
+.studio #pcEditor input[type=checkbox] {appearance:auto;accent-color:var(--accent);height:15px;width:15px;border:0;margin:0;padding:0;border-radius:3px;box-shadow:none}
+#pcEditor input[type=checkbox]::before {content:none}
+#pcEditor .pcTools button {flex:1;padding:7px 8px}
+#pcApply:enabled {color:var(--teal-ink);background:#eaf7f2;border-color:#abdcd0}
+#pcContinue {width:100%;margin-top:10px}
+#pcEmpty {padding:40px 15px 50px;text-align:center}
+#pcArt {border-radius:8px;background-position:right center;background-size:cover;background-repeat:no-repeat;width:min(100%,290px);aspect-ratio:3/1;margin:0 auto 17px}
+#pcEmpty h2 {font-size:18px;margin-bottom:7px}
+#pcEmpty p {color:var(--muted);max-width:425px;margin:0 auto}
+#pcEmpty .pcTools {justify-content:center;margin-top:18px}
+#pcError,#pcNotice {line-height:1.6;font-size:13px;overflow-wrap:anywhere;border:1px solid #beded8;border-radius:6px;background:#e6f6f1;color:#136857;padding:10px 14px;margin:0 0 16px}
+#pcError {background:#fff2f1;border-color:#f2d4d6;color:#a12e39}
+
+@media(min-width:801px) {
+  #pcEditor {max-height:calc(100dvh - 95px);overflow-y:auto;scrollbar-width:thin}
+  #pcList {max-height:max(320px,calc(100dvh - 465px));overflow-y:auto;scrollbar-width:thin}
+  .pcTable:has(#pcList .pcRow:nth-child(9)) #pcHead {padding-right:25px}
+}
+@media(max-width:1280px) {
+  .studio {--rail:180px;--gutter:21px}
+  .studio .studioNav {padding-inline:10px}
+  .stBrand {padding:19px 7px;gap:9px;font-size:16px}
+  .pcGrid {grid-template-columns:minmax(0,1fr) 252px}
+  .pcRow {gap:9px;grid-template-columns:minmax(110px,1.5fr) 74px minmax(88px,1fr) 90px 44px}
+  .studio .grid {grid-template-columns:minmax(0,1.27fr) minmax(300px,1fr)}
+  .studio .settingCard,.studio .pane {padding:17px}
+  .studio .pcMetric {padding:6px 10px}
+}
+@media(max-width:1110px) {
+  .studio {--rail:66px;--gutter:18px}
+  .studio .studioNav {padding-inline:8px}
+  .stGroup,.stBrand span,.stLocal span,.studioNav nav button span {display:none}
+  .stBrand,.stLocal {padding:15px 0;justify-content:center}
+  .studio .studioNav :is(nav,#modes) {padding-top:15px}
+  .studio .studioNav :is(nav,#modes) button,.studio .studioNav :is(nav,#modes) button[aria-pressed=true] {justify-content:center;padding:13px 0}
+  .studioNav nav button .stIcon {width:20px;height:20px}
+}
+@media(max-width:965px) {
+  .pcGrid {grid-template-columns:minmax(0,1fr) 222px;gap:12px}
+  .pcRow {grid-template-columns:minmax(115px,1.5fr) 72px minmax(80px,1fr) 42px;padding-inline:13px;gap:8px}
+  .pcRow>:nth-child(4) {display:none}
+  .pcFilters {padding:12px;gap:7px}
+  .studio #pcEditor {padding-inline:12px}
+  .pcInspector {margin-inline:-12px;padding-inline:12px}
+  .studio .pcMetric {gap:8px;padding-inline:6px;margin-inline:4px}
+  .pcMetric:not(:last-child)::after {right:-4px}
+  .studio .grid,.studio #modelPanel {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:800px) {
+  .studio {--gutter:14px}
+  .pcGrid {grid-template-columns:minmax(0,1fr)}
+  #pcEditor {position:static}
+  .studio .pcMetric {justify-content:center;gap:8px}
+  .pcMetric svg {width:32px!important;height:32px!important;padding:7px}
+  .pcMetric b {font-size:21px}
+  .studio .wrap,.studio #modelPage,.projectSheet {padding-top:18px}
+}
+@media(max-width:690px) {
+  .studio {padding:0;--gutter:14px}
+  .studio .studioNav {position:static;width:100%;flex-direction:row;padding:0 9px;gap:10px;min-height:56px}
+  .stBrand {flex:none;padding:0 4px;border:0}
+  .stBrand svg {width:26px;height:26px}
+  .studio .studioNav :is(nav,#modes) {flex-direction:row;padding:0;align-items:center;overflow:auto;flex-wrap:nowrap;min-width:0;gap:3px}
+  .studio .studioNav :is(nav,#modes) button,.studio .studioNav :is(nav,#modes) button[aria-pressed=true] {min-height:36px;width:auto;font-size:13px;padding:8px;align-self:center}
+  .studio .studioNav :is(nav,#modes) button[aria-current=page] {box-shadow:inset 0 -2px #4cd5bd}
+  .studio .studioNav nav button span {display:block}
+  .studio .stLocal,.studio .studioNav nav button .stIcon,.stTrail,.studioTop:not(:has(.actions:not([hidden]) button)),.catalogMode .studioTop {display:none}
+  .studioTop {min-height:50px;padding-block:8px}
+  #studioTools,#studioTools .actions {width:100%}
+  .studioTop .actions button {padding-inline:8px;flex:1}
+  .pcTop {margin-bottom:13px}
+  .pcTop h1,.studio h1 {font-size:21px}
+  .pcTop button {padding:8px 10px}
+  .pcFilters {flex-wrap:wrap}
+  .pcQuery {flex:1 1 100%}
+  .studio .pcFilters select {flex:1}
+  #pcTotals {padding-block:7px;margin-bottom:14px}
+  .pcMetric svg {display:none}
+  .studio .pcMetric {text-align:center;justify-content:center;margin-inline:1px;padding:3px}
+  .pcMetric:not(:last-child)::after {right:-1px}
+  .studio .projectBar {padding:11px}
+  .studio .pcTools button {font-size:12px;padding:8px 9px}
+  .studio .pcGrid:has(#pcEditor:not([hidden])) #pcList {max-height:49vh;overflow-y:auto}
+  .studio .bar {padding:11px}
+  .studio .priorEdit button {grid-column:auto}
+}
+@media(max-width:470px) {
+  .studio {--gutter:11px}
+  .pcTop .stIcon {display:none}
+  .pcRow {grid-template-columns:minmax(0,1fr) 66px 40px;min-height:66px;gap:7px;padding:10px 11px}
+  .pcRow>:nth-child(3) {grid-column:1/-1;grid-row:2}
+  .pcRow>:last-child {grid-column:3;grid-row:1}
+  .pcStats {display:flex;align-items:center;gap:9px}
+  .pcStats progress {margin:0;flex:1}
+  #pcHead {display:none}
+  .studio .studioNav {gap:3px;padding-inline:5px}
+  .studio .pcTop button {padding-inline:8px}
+  .studio .stBrand {display:none}
+  .studio .pcTools {gap:6px}
+  .studio .bar .group {width:100%}
+}
+
+/* Translation and review stay in view even on laptop-height displays. */
+.rpgStudio[data-section=settings] #studioTools {display:none}
+.studio .studioTop .bar {padding:0;gap:22px;margin:0;box-shadow:none;border:none}
+.studio .studioTop #edit {gap:8px;max-width:300px}
+.studio .studioTop #connection {max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio .studioTop .bar .group {gap:8px}
+.studio .studioTop .bar button {padding:6px 10px}
+.studio #notice.success {padding:0 0 9px;background:transparent;color:var(--teal-ink);margin:0;border:none;font-size:12px}
+.studio #projectBar {margin-bottom:12px;padding-block:9px}
+.studio #projectBar .pcCurrent b {margin-right:10px;display:inline-block}
+.studio #project .group {gap:8px}
+.studio #project .group button {font-size:13px;padding:8px 12px}
+.studio #detectedMemory {background:none;padding:0 0 12px;border:none;margin:0;justify-content:flex-start;gap:9px}
+.studio #detectedMemory select {max-width:min(460px,100%);min-height:30px;font-size:12px;padding:5px 8px}
+.studio #detectedMemory button {font-size:12px;padding:6px 10px}
+.studio #workspace .toolbar,.studio #quality {padding:12px 17px}
+.studio #quality {gap:10px}
+.studio #quality .group {gap:8px}
+.studio #quality button {padding:5px 7px;font-size:12px}
+.studio .columns {padding:9px 18px}
+.studio #rows .columns:hover,.studio .proofRow:not(.labels):hover {background:#f7fbfc}
+.studio .columns .translation textarea:not(:focus) {background:#f7f9fc;border-color:#dfe6ee}
+@media(min-width:681px) {
+  .studio .proofRow:has(.reviewActions),.studio #proofTable:has(.reviewActions) .proofRow.labels {grid-template-columns:34px minmax(0,1fr) minmax(0,1.12fr) 101px;gap:14px;padding:11px 19px}
+}
+@media(max-width:900px) {
+  .studio.rpgStudio .stTrail {display:none}
+  .studio.rpgStudio #studioTools,.studio.rpgStudio .bar {width:100%}
+  .studio.rpgStudio[data-section=settings] .studioTop {display:none}
+}
+@media(max-width:690px) {
+  .studio.rpgStudio:not(.catalogMode):not([data-section=settings]) .studioTop {display:flex;position:static}
+  .studio.rpgStudio .studioTop .bar {gap:8px}
+  .studio.rpgStudio .studioTop .group {width:auto}
+  .studio.rpgStudio .studioTop #edit {max-width:44%}
+  .studio.rpgStudio .studioTop .chip {display:none}
+  .studio.rpgStudio .studioTop .bar button {font-size:12px;padding:5px 7px}
+  .studio.rpgStudio .studioTop #connection {max-width:124px}
+  .studio.rpgStudio .studioTop .bar button svg {display:none}
+  .studio .reviewActions {grid-column:2/-1;justify-content:flex-end}
+  .studio #project #title {max-width:100%;font-size:17px}
+}
+@media(max-width:560px) {
+  .pcTop .pcTools {width:100%;flex-wrap:nowrap}
+  .studio .pcTop .pcTools button {min-width:0;flex:1;white-space:nowrap;padding-inline:4px}
+  .pcTop .stIcon {display:none}
+}
+.studio.unityStudio[data-section=proof]:has(#pcCommit[hidden]) #projectBar {display:none}

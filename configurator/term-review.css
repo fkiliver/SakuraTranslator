@@ -1,5 +1,5 @@
-/* Shared between the dark workbench and the light offline configurator. */
-dialog.termReview{--trAccent:var(--mint,var(--accent));--trBg:var(--card,#fff);--trSub:var(--pink,#232637);
+/* Shared between the workbench and the offline configurator. */
+dialog.termReview{--trAccent:var(--mint,var(--accent));--trBg:var(--card,#fff);--trSub:var(--tint,#f4f6f9);
   width:min(780px,96vw);max-width:96vw;max-height:92dvh;padding:22px 24px;color:var(--ink);
   border:1px solid var(--line);border-radius:18px;background:var(--trBg);box-shadow:0 15px 65px #11081e40;overflow:auto}
 dialog.termReview::backdrop{background:#0b07176b;backdrop-filter:blur(5px)}

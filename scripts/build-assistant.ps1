@@ -46,7 +46,7 @@ VSVersionInfo(
     }
     # Include only the public UI assets, never a developer's local settings or package cache.
     foreach ($asset in @("app.js","desktop.js","desktop.css","index.html","ini.js","inspection.js",
-                         "library.js","library.css","landscape.svg","model-profile.js","style.css",
+                         "projects.js","projects.css","library.js","library.css","landscape.svg","model-profile.js","style.css",
                          "tools.js","tools.css","term-review.css","term-review.js","game-text.js")) {
         $file = (Resolve-Path -LiteralPath "configurator/$asset").Path
         $options += @("--add-data","$file;configurator")

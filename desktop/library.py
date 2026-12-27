@@ -144,7 +144,7 @@ def scan(root, kind):
             match = _identify(path, items)
             if match:
                 target, label = match
-                if target == kind:
+                if target == kind or kind == "both":
                     result.paths.append(path)
                     result.labels.append(
                         {
