@@ -122,11 +122,20 @@ namespace SakuraTranslate
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
                 if (remaining <= 0)
                 {
-                    context.Fail("Sakura: RequestTimeoutSeconds exceeded.");
+                    context.Fail("Sakura: " + ChatRequest.TimeoutMessage);
                     yield break;
                 }
                 var request = new ChatRequest(_endpoint, _apiKey, json, remaining);
-                while (!request.Done) yield return null;
+                while (!request.Done)
+                {
+                    // Bound the entire turn even if the network worker is queued or abort is slow.
+                    if (timer.ElapsedMilliseconds >= _timeoutSeconds * 1000L)
+                    {
+                        context.Fail("Sakura: " + ChatRequest.TimeoutMessage);
+                        yield break;
+                    }
+                    yield return null;
+                }
                 if (request.Error != null)
                 {
                     context.Fail("Sakura: " + request.Error);

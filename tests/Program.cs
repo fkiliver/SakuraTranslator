@@ -489,8 +489,16 @@ void PatchFormat()
 void Timeout()
 {
     var endpoint = host.Create(new() { ["RequestTimeoutSeconds"] = "1" });
-    var result = host.Run(endpoint, "猫", new Reply(null));
-    Check(result.Output == null && result.Error?.Contains("timed out") == true, "Stalled request did not time out");
+    foreach (bool partial in new[] { false, true })
+    {
+        var result = host.Run(endpoint, "猫", new Reply(null, SendPartialBody: partial));
+        Check(result.Output == null && result.Error?.Contains("timed out") == true,
+              $"Stalled {(partial ? "body" : "headers")} did not time out: {result.Error ?? "reported success"}");
+        Success(endpoint, "犬", "狗");
+    }
+    var closed = host.Run(host.Create(new()), "鳥", new Reply(null, SendPartialBody: true, CloseEarly: true));
+    Check(closed.Output == null && closed.Error != null && !closed.Error.Contains("timed out"),
+          "A peer that closes a partial response immediately is not a timeout");
 }
 
 foreach (var (name, test) in new (string, Action)[] {

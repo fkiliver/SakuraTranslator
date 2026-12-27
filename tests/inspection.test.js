@@ -98,6 +98,14 @@ test('aggregate log signatures without retaining raw text, names, addresses or c
 
 const syntax = require('../configurator/game-text.js');
 
+test('timeout, early disconnect and HTTP error have separate remedies', () => {
+  const title = line => diagnose('Sakura: ' + line).findings[0].title;
+  assert.equal(title('Request timed out. Check the model server or RequestTimeoutSeconds.'),'请求超时');
+  assert.equal(title('Request failed (IOException).'),'无法连接模型');
+  assert.equal(title('Request failed (HttpRequestException). Check Endpoint and server.'),'无法连接模型');
+  assert.equal(title('HTTP 429. Check Endpoint, ApiModel and UseApiKey.'),'请求太频繁');
+});
+
 test('shared corpus keeps nested code opaque and display text editable', () => {
   for (const [source,expected] of require('./game-syntax.json')) {
     const result = syntax.scan(source);
