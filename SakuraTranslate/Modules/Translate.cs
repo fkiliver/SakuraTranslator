@@ -88,6 +88,14 @@ namespace SakuraTranslate
         public IEnumerator Translate(ITranslationContext context)
         {
             var source = context.UntranslatedText;
+            // CJK ideographs alone cannot identify a language. Only bypass a literal, opted-in
+            // label. A matching menu never participates in history, script rewriting or conversion.
+            if (_keepOriginal.Count != 0 && _keepOriginal.Contains(source.Trim()))
+            {
+                _dialogue.Begin(source, System.DateTime.UtcNow, observeOnly: true);
+                context.Complete(source);
+                yield break;
+            }
             var timer = Stopwatch.StartNew();
             var format = new GameText(source, _protectGameText, _dict, _fullDictStr);
             if (format.Broken)

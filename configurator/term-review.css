@@ -1,0 +1,53 @@
+/* Shared between the dark workbench and the light offline configurator. */
+dialog.termReview{--trAccent:var(--mint,var(--accent));--trBg:var(--card,#fff);--trSub:var(--pink,#232637);
+  width:min(780px,96vw);max-width:96vw;max-height:92dvh;padding:22px 24px;color:var(--ink);
+  border:1px solid var(--line);border-radius:18px;background:var(--trBg);box-shadow:0 15px 65px #11081e40;overflow:auto}
+dialog.termReview::backdrop{background:#0b07176b;backdrop-filter:blur(5px)}
+.termReview .trHead,.termReview .trBar,.termReview .trFoot,.termReview .trNav,.termReview .trLock,.termReview .trChoices{display:flex;align-items:center;gap:10px}
+.termReview .trHead,.termReview .trFoot{justify-content:space-between}
+.termReview h2{font-size:21px;line-height:1.35;margin:0}
+.termReview p,.termReview small,.termReview .trNav{color:var(--muted);font-size:13px;line-height:1.55;margin:0}
+.termReview .trGuide{margin:8px 0 14px}
+.termReview .trNote{color:var(--trAccent);margin:4px 0}
+.termReview .trClose,.termReview .trNav button{padding:5px 10px}
+.termReview .trBar{margin-bottom:10px}
+.termReview .trBar input{flex:1;min-width:0}
+.termReview .trBar select{width:auto}
+.termReview .trList{max-height:49dvh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line)}
+.termReview .trItem{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(120px,27%) auto;align-items:center;gap:9px 13px;padding:13px 6px}
+.termReview .trItem+.trItem{border-top:1px solid var(--line)}
+.termReview .trItem.trMerge{grid-template-columns:20px minmax(0,1fr);cursor:pointer;margin:0;color:var(--ink)}
+.termReview .trMerge .trDetails small,.termReview details.trGuide{color:var(--trAccent)}
+.termReview .trIncoming{font-size:14px;margin-top:4px}
+.termReview .trBar button{white-space:nowrap;font-size:13px;padding:8px 11px}
+.termReview details.trGuide{cursor:pointer;font-size:13px;max-height:14dvh;overflow:auto}
+.termReview .trItem:has(>input:checked){background:var(--trSub)}
+.termReview .trItem input[type=checkbox]{appearance:auto;accent-color:var(--trAccent);width:17px;height:17px;cursor:pointer;margin:0;flex:none;padding:0}
+.termReview .trItem input[type=checkbox]::after{content:none}
+.termReview .trBar input,.termReview .trBar select{margin:0}
+.termReview .trTarget{width:100%;min-width:0;margin:0}
+.termReview .trLock{font-size:13px;cursor:pointer;margin:0;gap:5px;white-space:nowrap;color:var(--ink)}
+.termReview .trDetails,.termReview .trChoices button,.termReview p{overflow-wrap:anywhere}
+.termReview .trDetails b{font-size:16px;line-height:1.45;margin-right:10px}
+.termReview .trDetails small{display:inline-block;font-size:12px}
+.termReview .trExample{font-size:13px;color:var(--muted);margin-top:3px}
+.termReview .trChoices{grid-column:2/-1;flex-wrap:wrap;gap:6px}
+.termReview .trChoices small{font-weight:600;color:var(--trAccent)}
+.termReview .trChoices button{font-size:13px;padding:3px 10px;white-space:normal}
+.termReview .trFoot{flex-wrap:wrap;padding-top:15px}
+.termReview .trEmpty{padding:24px 12px}
+.termReview .trAlert:not(:empty){padding:8px 0;color:var(--trAccent)}
+@media(max-width:620px){
+  dialog.termReview{padding:16px}
+  .termReview .trItem{grid-template-columns:18px minmax(0,1fr) auto;gap:7px 10px}
+  .termReview .trDetails{grid-column:2/-1}
+  .termReview .trTarget{grid-column:2}
+  .termReview .trBar{flex-wrap:wrap}
+  .termReview .trBar:has(button){display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px}
+  .termReview .trBar:has(button) input{grid-column:1/-1}
+  .termReview .trBar button{padding-inline:9px}
+  .termReview .trBar input{min-width:115px}
+  .termReview .trBar select{max-width:100%;font-size:13px}
+  .termReview .trFoot button{padding:8px 11px}
+  .termReview .trNav{gap:6px}
+}

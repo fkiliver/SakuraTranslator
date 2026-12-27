@@ -274,13 +274,17 @@ void SyntaxCorpus()
     }
 
     var endpoint = host.Create(new() { ["ProtectGameText"] = "True" });
+    const string localized = "音声?.再生?.(\"オリオ\", f(`月${id}`))";
+    var localResult = host.Run(endpoint, "ミカ、" + localized + "を聞いて。", Reply.Text("美嘉，听⟦S0⟧。"));
+    Check(localResult.Output == "美嘉，听" + localized + "。" && !host.Request.User.Contains("オリオ"),
+        "Restored Japanese call absorbed Chinese prose");
     foreach (var source in new[] { "<sprite name=\"花\">", "「⟦S0⟧{0}」", "`show(\"星乃\")`",
-            "${fn(`月${a}`)}", "$gameActors.actor(1).name()", "img/朝.png", "♥☆" })
+            "${fn(`月${a}`)}", "$gameActors.actor(1).name()", "img/朝.png", "♥☆", "音声(\"オリオ\")" })
     {
         var result = host.Run(endpoint, source);
         Check(result.Output == source && host.Requests.Length == 0, "Sent pure script / resource to model: " + source);
     }
-    foreach (var source in new[] { "朝${f(2)", "「`開く」", @"夜\C[\V[2]" })
+    foreach (var source in new[] { "朝${f(2)", "「`開く」", @"夜\C[\V[2]", "音声(\"オリオ\"" })
         Check(host.Run(endpoint, source).Error?.Contains("Unclosed") == true, "Sent unclosed expression");
     var collision = host.Run(endpoint, "⟦S0⟧の鍵", Reply.Text("⟦S1⟧的钥匙"));
     Check(collision.Output == "⟦S0⟧的钥匙", "Source marker collision");
@@ -347,6 +351,28 @@ void ProperNames()
     }
 }
 
+void ExactMenus()
+{
+    var endpoint = host.Create(new() {
+        ["ModelVersion"] = "2.0beta1", ["HistorySize"] = "3", ["HistoryMode"] = "Smart",
+        ["KeepOriginal"] = """["玩法说明","设置","退出游戏","开始游戏","「本地！」","#scene 5","a=b"]""",
+        ["ProtectGameText"] = "True", ["DictMode"] = "MatchOriginalText", ["Dict"] = """{"设置":["配置","","lock"]}"""
+    });
+    Success(endpoint, "「猫だ」", "「小猫」");
+    foreach (string label in new[] { "玩法说明", " 设置 ", "退出游戏", "开始游戏", "「本地！」", "a=b" })
+        Check(host.Run(endpoint, label).Output == label && host.Requests.Length == 0, "Menu was modified or requested");
+    Success(endpoint, "「設定を変える？」", "「要改设置吗？」");
+    Check(host.Request.Messages.GetArrayLength() == 3, "Menu affected dialogue");
+    Check(host.Run(endpoint, "#scene 5").Output == "#scene 5", "Preserved scene marker");
+    Success(endpoint, "「設定」", "「设定」");
+    Check(host.Request.Messages.GetArrayLength() == 1, "Kept scene did not clear history");
+    Success(endpoint, "開始", "开始");
+    Success(endpoint, "開始ゲーム", "开始游戏");
+    Success(endpoint, "玩法说明を読む", "阅读说明");
+    Success(endpoint, "a=B", "A");
+    Success(host.Create(new()), "设置", "设定");
+}
+
 void SmartHistory()
 {
     var now = DateTime.UtcNow;
@@ -395,6 +421,56 @@ void SmartHistory()
         "Unaligned lines or repeated source entered history");
 }
 
+void DialogueMarkers()
+{
+    foreach (var item in new[] {
+        ("「行こう」", "\"走吧", "「走吧」"), ("『本当？』", "“真的？”", "『真的？』"),
+        (" 「本当？」 ", " \"真的？\" ", " 「真的？」 "), ("「本当？」", "真的？", "真的？"),
+        ("「彼が『猫』と」", "“他说『猫』”", "“他说『猫』”"), ("「一\n二」", "“一\n二”", "“一\n二”"),
+        ("「猫」", "“他说“好”", "“他说“好”"), ("「${fn(\"名前\")}だよ」", "\"⟦S0⟧哦\"", "「${fn(\"名前\")}哦」")
+    })
+    {
+        var plan = new GameText(item.Item1, true, new TermIndex(), null!);
+        string reply = item.Item2;
+        Check(plan.TryRestore(ref reply, out _) && reply == item.Item3, "Unexpected dialogue quote repair");
+    }
+    var history = new DialogueHistory(5, 256, 30, true);
+    var now = DateTime.UtcNow;
+    history.Complete(history.Begin("「春」", now), "「春天」");
+    var answer = history.Begin(@"\N<係員>うん", now);
+    Check(answer.Previous.Count == 1, "A named short reply inherited no history");
+    history.Complete(answer, @"\N<係員>嗯");
+    foreach (var menu in new[] { "設定", "セーブしますか？", "ゲームを終了しますか？", "タイトル画面に戻りますか？", @"\N[1]設定" })
+        Check(history.Begin(menu, now).Previous.Count == 0, "Menu inherited dialogue");
+    const string hidden = "```js\n#scene 5\n◆◆◆\n\nf('秘密')\n```";
+    history.Complete(history.Begin(hidden + "\n【ミカ】まだ", now), hidden + "\n【美嘉】还没");
+    history.Complete(history.Begin("ミカ、音声(\"オリオ\")を聞いて。", now), "听到美嘉和音声(\"オリオ\")后。");
+    history.Complete(history.Begin("人物[ \"カナ\" ].get(2)を表示します。", now), "显示人物[ \"カナ\" ].get(2)。");
+    history.Complete(history.Begin("今はvoice.get(2).再生(\"始まり\")を聞いた。", now), "刚才听了voice.get(2).再生(\"始まり\")。");
+    var styled = new DialogueHistory(2, 1024, 120, true);
+    styled.Complete(styled.Begin(@"「\C[3]とても静かだ」", now), @"「\C[3]很安静」");
+    styled.Complete(styled.Begin(@"「\C[4]がんばってね！」", now), @"「\C[4]加油！」");
+    Check(styled.Begin("「次」",now).Previous.Count == 2, "Formatting hid a complete word");
+    var partial = history.Begin("ちょっと、", now);
+    Check(partial.Previous.Select(p => p.Key).SequenceEqual(new[] { "「春」", "うん", "【ミカ】まだ" }) &&
+          partial.Previous.Select(p => p.Value).SequenceEqual(new[] { "「春天」", "嗯", "【美嘉】还没" }),
+          "Hidden script reset dialogue or a speaker parameter leaked");
+    history.Complete(history.Begin("「未完」\n\n「秋」", now), "「未完成」\n\n「秋天」");
+    history.Complete(partial, "等一下，");
+    history.Complete(history.Begin("「次」{0}", now), "「下一个」");
+    Check(history.Begin("「最後」", now).Previous.Single().Value == "「秋天」", "Broken shape, blank boundary or stale turn");
+
+    var endpoint = host.Create(new() {
+        ["ModelVersion"] = "2.0beta1", ["HistorySize"] = "3", ["HistoryMode"] = "Smart", ["ProtectGameText"] = "True"
+    });
+    var result = host.Run(endpoint, @"\N<係員>うん", Reply.Text("⟦S0⟧嗯"));
+    Check(result.Output == @"\N<係員>嗯", "Reply not restored");
+    Success(endpoint, "「本当？」", "「是吗？」");
+    var messages = host.Request.Messages;
+    Check(messages.GetArrayLength() == 3 && messages[0].GetProperty("content").GetString() == "うん" &&
+          messages[1].GetProperty("content").GetString() == "嗯", "Speaker argument in history");
+}
+
 void PatchFormat()
 {
     // The JS test writes these same lines. Check them against the host decoder, not a second parser.
@@ -422,6 +498,8 @@ foreach (var (name, test) in new (string, Action)[] {
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
     (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
     (nameof(SyntaxCorpus), SyntaxCorpus), (nameof(ProperNames), ProperNames), (nameof(SmartHistory), SmartHistory),
+    (nameof(ExactMenus), ExactMenus),
+    (nameof(DialogueMarkers), DialogueMarkers),
     (nameof(GameTextChecks), GameTextChecks), (nameof(ControlArguments), ControlArguments),
     (nameof(Responses), Responses), (nameof(PatchFormat), PatchFormat) })
 {

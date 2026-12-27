@@ -58,7 +58,7 @@ const Inspection = (() => {
   }
 
   const syntax = typeof module === 'undefined' ? GameSyntax : require('./game-text.js');
-  function audit(source,text,lookup) {
+  function audit(source,text,lookup,limit=0) {
     const errors = [], hints = [];
     const src = syntax.scan(source), dst = syntax.scan(text,src);
     const left = src.controls, right = dst.controls;
@@ -71,7 +71,12 @@ const Inspection = (() => {
         (split.test(source) && blank(source) !== blank(text))) errors.push('占位符、标签或换行变化');
     if (text === source && src.plain.trim()) hints.push('原译相同');
     else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(dst.plain)) hints.push('残留假名');
+    if (text.trim() && syntax.numbersChanged(src,dst)) hints.push('数字或百分比变化');
+    if (text.trim() && syntax.quotesChanged(src,dst)) hints.push('对白引号变化');
     const missing = syntax.missed(src,dst,lookup);
+    if (!missing && syntax.addressMoved(src,dst,lookup)) hints.push('句首称呼需核对');
+    const width=syntax.widthWarning(dst,limit);
+    if (width) hints.push('超出参考行宽 · '+width);
     if (missing) {
       const message = dst.parts.some(part=>part.includes(missing[1])) ? '锁定译名位置或数量不符' : '术语未命中';
       hints.push(message + ' · ' + missing.join(' → '));
@@ -152,6 +157,10 @@ const Inspection = (() => {
       '原文调用未闭合','检查反引号、括号和参数引号是否成对。确认文本没有被游戏拆成两段。'],
     [/Sakura:.*invalid Dict/i,
       '术语表未加载','在术语表中检查 JSON 格式和重复项，然后重新导出 INI。'],
+    [/Sakura:\s*invalid KeepOriginal/i,
+      '保留原文清单未加载','在翻译策略中每行填写一条完整菜单文字，重新导出 INI。手写配置请使用 JSON 字符串数组。'],
+    [/XUnity\.AutoTranslator.*TextMesh Pro version mismatch.*Font asset version/i,
+      'TextMesh Pro 字体版本提示','这条警告本身不能证明翻译失败。若中文显示正常，可先保留现状。若缺字或乱码，请核对游戏的 TMP 版本与所用字体资源。','info'],
     [/(?:failed to load|could not load|badimageformatexception|typeloadexception).*(?:SakuraTranslate|XUnity)|(?:SakuraTranslate|XUnity).*(?:failed to load|could not load|badimageformatexception|typeloadexception)/i,
       '插件或依赖未加载','核对 Mono 与 IL2CPP 运行环境、加载器位数和 DLL 目录，移走旧版重复插件。']
   ];
@@ -163,17 +172,27 @@ const Inspection = (() => {
       if (/XUnity\.AutoTranslator/i.test(line)) xunity = true;
       if (/Sakura(?:\s*Translat(?:e|or)|:)/i.test(line)) sakura = true;
       if (/Sakura:.*\d+ -> \d+ chars, \d+ ms, retries=\d+/.test(line)) success++;
+      if (/HarmonyX.*Failed to patch.*(?:UnityEngine|TMPro)\..*String conversion error.*Illegal byte sequence/i.test(line) &&
+          /RuntimeAssembly\.get_code_base\b/i.test(lines[i+1] || '')) {
+        const title='Unity 加载程序集路径时出现编码错误';
+        const item=found.get(title) || {title,count:0,tip:'文本组件挂接可能在模型请求前就已失败。先核对 BepInEx 与运行环境，再用路径只含英文字母和数字的测试副本排查。请保留原游戏和存档。'};
+        item.count++;
+        item.line=i+1;
+        found.set(title,item);
+      }
       if (!/(Sakura|XUnity|Invalid port specified)/i.test(line)) continue;
-      for (const [pattern,title,tip] of rules) {
+      for (const [pattern,title,tip,level] of rules) {
         if (!pattern.test(line)) continue;
         const item = found.get(title) || {title,tip,count:0};
+        if (level) item.level=level;
         item.count++;
         item.line = i+1;
         found.set(title,item);
         break;
       }
     }
-    return {xunity,sakura,success,findings:[...found.values()].sort((a,b)=>b.line-a.line)};
+    const priority=item=>item.level==='info' ? 1 : 0;
+    return {xunity,sakura,success,findings:[...found.values()].sort((a,b)=>priority(a)-priority(b) || b.line-a.line)};
   }
   function summary(result) {
     const lines = ['SakuraTranslator · 日志检查',

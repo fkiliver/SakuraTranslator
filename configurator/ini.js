@@ -81,6 +81,20 @@ const Ini = (() => {
       return '请确认该地址支持 Chat Completions。常见路径为 /v1/chat/completions，插件不会自动补全路径。';
     return '';
   }
-  return { read, merge, decode, endpointHint, switchProtocol };
+  const menuExamples = ['开始游戏','继续游戏','玩法说明','设置','退出游戏','游戏设置','读取存档','保存游戏',
+    '删除存档','返回标题','返回主菜单','操作说明','画面设置','声音设置','语言设置'];
+  function keepLabels(raw) {
+    let items;
+    try { items=JSON.parse(raw || '[]'); } catch { /* diagnosed below */ }
+    if (!Array.isArray(items) || items.some(s=>typeof s!=='string' || !s.trim() || /[\r\n\0]/.test(s)))
+      throw Error('KeepOriginal 应为单行文字组成的 JSON 数组。');
+    return [...new Set(items.map(s=>s.trim()))];
+  }
+  function keepJson(lines,extra=[]) {
+    const entries=lines.split(/\r\n?|\n/).filter(s=>s.trim()).concat(extra);
+    const labels=keepLabels(JSON.stringify(entries));
+    return labels.length ? JSON.stringify(labels) : '';
+  }
+  return { read, merge, decode, endpointHint, switchProtocol, keepLabels, keepJson, menuExamples };
 })();
 if (typeof module !== 'undefined') module.exports = Ini;

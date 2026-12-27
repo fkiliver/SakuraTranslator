@@ -82,6 +82,28 @@ namespace SakuraTranslate
 
             _fixDegeneration = Flag("FixDegeneration");
             _protectGameText = Flag("ProtectGameText");
+            _keepOriginal = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            var keep = Setting("KeepOriginal");
+            if (keep.Length > 0)
+            {
+                try
+                {
+                    var entries = JSON.Parse(keep);
+                    if (entries == null || !entries.IsArray) throw new FormatException();
+                    for (int i = 0; i < entries.Count; ++i)
+                    {
+                        var item = entries[i];
+                        if (item == null || !item.IsString || item.Value.Trim().Length == 0 ||
+                            item.Value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0) throw new FormatException();
+                        _keepOriginal.Add(item.Value.Trim());
+                    }
+                }
+                catch (Exception)
+                {
+                    _keepOriginal.Clear();
+                    XuaLogger.AutoTranslator.Warn("Sakura: invalid KeepOriginal JSON, exact matches disabled.");
+                }
+            }
             _maxConcurrency = Number("MaxConcurrency", 1, 1, 128);
             if (_maxConcurrency > ServicePointManager.DefaultConnectionLimit)
                 ServicePointManager.DefaultConnectionLimit = _maxConcurrency;

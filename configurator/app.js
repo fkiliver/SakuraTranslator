@@ -58,6 +58,7 @@ function values() {
     sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
   }
   sakura.Dict = glossaryJson();
+  sakura.KeepOriginal = Ini.keepJson(byId('keepLabels').value);
   return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
 }
 
@@ -123,6 +124,7 @@ function load(text, name) {
   const map = sections.get('sakura')?.entries;
   const get = (key, fallback = '') => map?.get(key.toLowerCase())?.value ?? fallback;
   const terms = parseTerms(get('Dict') || '{}');
+  const labels = Ini.keepLabels(get('KeepOriginal'));
   const protocol = get('ApiProtocol','ChatCompletions');
   if (!/^(ChatCompletions|Responses)$/i.test(protocol)) throw Error('不支持该 ApiProtocol，请检查接口协议。');
   const profile = byId('profile');
@@ -147,6 +149,7 @@ function load(text, name) {
     else el.value = el.type === 'number' ? val.replace(',','.') : val;
   }
   byId('rows').replaceChildren();
+  byId('keepLabels').value=labels.join('\n');
   for (const term of terms) addTerm(...term);
   original = text;
   fileName = name;
@@ -169,11 +172,23 @@ function download(name,text) {
   setTimeout(() => URL.revokeObjectURL(link.href),10000);
 }
 byId('readTerms').onclick = () => byId('termFile').click();
-byId('termFile').onchange = async event => {
+byId('mergeTerms').onclick = () => byId('mergeFile').click();
+byId('termFile').onchange = byId('mergeFile').onchange = async event => {
   const file = event.target.files[0];
   if (!file) return;
   try {
     const terms = parseTerms(Ini.decode(await file.arrayBuffer()));
+    if (event.target.id==='mergeFile') {
+      const incoming=Object.fromEntries(terms.map(([source,...parts])=>[source,parts.length===1?parts[0]:parts]));
+      TermReview.openMerge(()=>JSON.parse(glossaryJson()||'{}'),incoming,(result,count)=>{
+        const rows=parseTerms(JSON.stringify(result));
+        byId('rows').replaceChildren();
+        for (const term of rows) addTerm(...term);
+        const disabled=byId('DictMode').value==='None';
+        if (update()) notice('已合并 '+count+' 条。'+(disabled?'词条发送方式仍为关闭。':'')+'请导出词表或配置以保存。');
+      });
+      return;
+    }
     if (byId('rows').children.length && !confirm('使用新词表替换当前页面中的词条？')) return;
     byId('rows').replaceChildren();
     for (const term of terms) addTerm(...term);
@@ -219,6 +234,12 @@ ModelProfile.attach({
   download: (name,value) => download(name,JSON.stringify(value,null,2)),
   error: notice
 });
+byId('menuExamples').onclick = () => {
+  const field=byId('keepLabels');
+  field.value=Ini.keepLabels(Ini.keepJson(field.value,Ini.menuExamples)).join('\n');
+  update();
+  field.focus();
+};
 byId('editor').oninput = update;
 byId('editor').onsubmit = e => e.preventDefault();
 update();

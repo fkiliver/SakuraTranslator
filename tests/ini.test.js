@@ -122,3 +122,18 @@ test('invalid UTF-8 and truncated UTF-16 fail without replacing text', () => {
   assert.throws(() => Ini.decode(Uint8Array.of(0xc3, 0x28)));
   assert.throws(() => Ini.decode(Uint8Array.of(0xff, 0xfe, 0x5b)));
 });
+
+test('literal opt-in menu rules round trip independently of the glossary', () => {
+  assert.equal(Ini.keepJson('\r\n '),'');
+  assert.deepEqual(Ini.keepLabels(''),[]);
+  for (const bad of ['null','{}','x','[""]','["ok",1]','["line\\n2"]','["\\u0000"]'])
+    assert.throws(()=>Ini.keepLabels(bad),/KeepOriginal/);
+  const raw=Ini.keepJson('  设置 \r\n名称=A|B\n\n设置\n"台词"\\',Ini.menuExamples);
+  const saved=Ini.merge('[Sakura]\nDict={"猫":"小猫"}\n',{Sakura:{KeepOriginal:raw}});
+  const entries=Ini.read(saved).get('sakura').entries;
+  assert.equal(entries.get('dict').value,'{"猫":"小猫"}');
+  const list=Ini.keepLabels(entries.get('keeporiginal').value);
+  assert.deepEqual(list.slice(0,3),['设置','名称=A|B','"台词"\\']);
+  for (const s of ['设置','开始游戏','玩法说明','退出游戏']) assert.equal(list.filter(x=>x===s).length,1);
+  for (const s of ['開始','設定','開始ゲーム','玩法说明を読む']) assert.ok(!list.includes(s));
+});
