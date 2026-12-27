@@ -1,16 +1,24 @@
 # 游戏翻译助手 · 统一桌面工作台
 
-> **预览版 0.10.0-preview.1**　按 Ctrl+7 可使用[智能助手](assistant.md)，支持模型规划、提取术语、剧情记忆、校对和带原文依据的问答。以下下载链接指向上一正式版。
+> **智能助手**　按 Ctrl+7，先用内置示例练习提取术语、核对剧情记忆和修复变量。参阅[模型选择、交叉复查与工程问答](assistant.md)。
 
-**v0.9.0 · Windows x64**　[完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.zip) · [单文件版](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.exe) · [分步教程](https://github.com/fkiliver/SakuraTranslator/wiki)
+**v0.10.0 · Windows x64**　[完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-win-x64.zip) · [单文件版](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-win-x64.exe) · [分步教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
 解压整个目录，双击 **游戏翻译助手.exe**。打开后直接进入工程库。RPG Maker、MTool 和 Unity 使用同一个窗口，工程切换位于左上角，模型入口在右上角。无需安装 Python、开启本机网页或启动另一个助手。离线包请保留同层的 `packages` 文件夹。
+
+## 先用智能助手处理四行对白
+
+1. 按 **Ctrl+7** 打开助手示例，选择 **本地规则 → 综合检查 → 开始分析**。对照第 10 行的变量差异，试用 **写入所选** 和 **撤销写入**。
+2. 若已有模型，打开 **分析模型**，选择能按提示输出 JSON 的通用模型。选 **指定行号**，从第 1 至 4 行开始，对照“米卡”和“美嘉”的来源。
+3. 给出整理角色和地名的目标，点 **模型规划**。查看输入后开始分析。点 **复查结果** 可逐行核对不同译法。确认采纳后再写入。模型用量和未完成步骤可在 **任务历史** 中查看。
+
+![智能助手分析任务](assistant-model.png)
 
 ## 第一次使用
 
 1. **先试校对**。点右上角问号 → **打开内置示例**。表格中选一行，右侧修改译文。点 **导出 → 另存进度 JSON** 即可带走进度。此操作不需要模型。
 2. **设置模型**。在左栏点 **模型接口**。可导入已有预设，或填入服务根地址、`/v1` 地址或完整接口后点 **获取列表**。使用 Sakura 14B 时，在 **更多** 里点 **填入 Sakura 14B 参数**。工作台会选用 Chat Completions、Sakura 2.0 beta 1、`sakura-14b-qwen3-v2.0beta1`、温度 0.1 和 Top P 0.3。请使用自己可访问的模型服务。
-3. 点 **测试翻译**。连接测试只发送固定问候语“こんにちは”。翻译任务会把待译内容、启用的上文和术语发送至指定服务。确认地址和模型后点 **保存为默认**。默认设置只含地址、协议、模板、模型 ID 和采样参数。临时 API 密钥不会随预设保存。Responses 请求省略温度和 Top P。
+3. 点 **测试翻译**。连接测试只发送固定问候语“こんにちは”。翻译任务会把待译内容、启用的上文、术语和命中的剧情记忆发送至指定服务。确认地址和模型后点 **保存为默认**。默认设置只含地址、协议、模板、模型 ID 和采样参数。临时 API 密钥不会随预设保存。Responses 请求省略温度和 Top P。
 4. **开始工程**。点 **扫描游戏库** 选择父目录，或将游戏目录、游戏 EXE 拖入工作台。扫描只识别并登记工程。双击列表中的游戏继续，已打开的工程可从顶部切换。单独拖入 JSON 或 TXT 会作为临时文件打开，请另存进度。
 
 ![独立模型接口页，地址为示例](studio-model.png)
@@ -42,7 +50,7 @@
 
 ## 可选的 Translator++ 接口
 
-只有点击 **Translator++ → 启动服务** 时才会在本机回环地址提供 API。将复制的地址交给 Translator++，使用完成后点停止。运行期间使用启动时的模型和词表，0.10 预览版勾选使用工程资料时还会使用启动时的剧情记忆，修改设置后需要重启该服务。普通桌面操作无需启动它。仅在可信电脑上使用。
+只有点击 **Translator++ → 启动服务** 时才会在本机回环地址提供 API。将复制的地址交给 Translator++，使用完成后点停止。运行期间使用启动时的模型和词表，勾选使用工程资料时还会读取启动时的剧情记忆，修改设置后需要重启该服务。普通桌面操作无需启动它。仅在可信电脑上使用。
 
 ## 快捷键
 
@@ -50,7 +58,7 @@
 | --- | --- |
 | 打开 JSON 或 TXT、扫描游戏库 | Ctrl+O、Ctrl+Shift+O |
 | 工程库、校对、术语、策略、模型、任务记录 | Ctrl+1 到 Ctrl+6 |
-| 智能助手（0.10 预览版） | Ctrl+7 |
+| 智能助手 | Ctrl+7 |
 | 查找、查找替换 | Ctrl+F、Ctrl+H |
 | 保存当前页、确认并下一条 | Ctrl+S、Ctrl+Enter |
 | 下一处问题、上一条或下一条 | F8、Alt+↑ 或 Alt+↓ |
@@ -58,11 +66,11 @@
 
 ## RPG Maker 与 MTool
 
-打开 MV / MZ 或 MTool 工程后，**翻译校对** 页面会自动切换到游戏文本模式。文字提取、旧译复用、模型翻译与导出仍在同一个窗口里完成。目录打开的游戏可自动续译，单独打开的 JSON 则需手动另存进度。完整操作见配套仓库的[原生提取与旧译复用](https://github.com/fkiliver/RPGMaker_LLM_Translator/blob/v0.9.0/docs/game-setup.md)。
+打开 MV / MZ 或 MTool 工程后，**翻译校对** 页面会自动切换到游戏文本模式。文字提取、旧译复用、模型翻译与导出仍在同一个窗口里完成。目录打开的游戏可自动续译，单独打开的 JSON 则需手动另存进度。完整操作见配套仓库的[原生提取与旧译复用](https://github.com/fkiliver/RPGMaker_LLM_Translator/blob/v0.10.0/docs/game-setup.md)。
 
 ## 从源码运行与构建
 
-[下载双仓源码包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-source.zip)，解压后可保留现成的目录名和相对位置。GitHub 自动生成的单仓源码包只包含其中一个项目。将 `RPGMaker_LLM_Translator` 和 `SakuraTranslator` 并排放置，双击任一仓库的 `start.cmd`。Windows 上首次启动需要 Python 3.12 或 uv，会在 RPG 仓库创建 `.venv-studio` 并安装依赖。若 Unity 源码不在相邻目录，可在运行 RPG 仓库入口前设置 `SAKURA_TRANSLATOR_ROOT`。
+[下载双仓源码包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-source.zip)，解压后可保留现成的目录名和相对位置。GitHub 自动生成的单仓源码包只包含其中一个项目。将 `RPGMaker_LLM_Translator` 和 `SakuraTranslator` 并排放置，双击任一仓库的 `start.cmd`。Windows 上首次启动需要 Python 3.12 或 uv，会在 RPG 仓库创建 `.venv-studio` 并安装依赖。若 Unity 源码不在相邻目录，可在运行 RPG 仓库入口前设置 `SAKURA_TRANSLATOR_ROOT`。
 
 需要安装 Unity 插件或打包时，先在 SakuraTranslator 仓库用 .NET 10 SDK 构建插件。
 

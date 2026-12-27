@@ -1,24 +1,39 @@
 # SakuraTranslator
 
-为 Unity 游戏实时翻译日文对白。XUnity.AutoTranslator 提取可见文字，SakuraTranslator 按游戏词表和剧情上文请求模型，再将译文交给游戏显示。支持 Windows Mono 和 IL2CPP。
+翻译 Unity 游戏中的日文对白。XUnity.AutoTranslator 提取可见文本，配套插件在游戏中请求翻译。工作台可以读取翻译缓存，找出同名异译，并把审核过的专名和剧情记忆交给 Mono 或 IL2CPP 插件。
 
-## 当前开发版 · 0.10.0-preview.1
+**[下载游戏翻译助手 v0.10.0 · Windows x64 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-win-x64.zip)**　·　[单文件 EXE](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-win-x64.exe)　·　[Release 与校验值](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.10.0)　·　[Wiki 教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
-打开 **智能助手**（Ctrl+7）试用内置示例。助手可从 Unity 翻译缓存中提取术语、梳理角色关系和检查译文。审核后回到游戏接入页，预览并确认配置，配套 Mono 与 IL2CPP 插件就能使用已确认的剧情记忆。 [查看图文指南](docs/assistant.md)，了解独立分析模型、跨场景抽样、工程问答和暂停续跑。
+两个仓库提供同一款桌面程序，下载一份即可。完整解压到新目录，双击 **游戏翻译助手.exe**。保留 `packages` 可离线安装随包提供的 Unity 依赖。模型服务需另备。升级前请备份原工程、词表和译文。
 
-![带原文依据的术语和译文审核](docs/assistant-review.png)
+## 三分钟体验智能助手
 
-分析缓存时，可以把 **交叉复查** 设为 3 项，优先对照同名异译和拟锁定的专名。助手不会自行替换游戏文件，也不会重译现有缓存。
+1. 按 **Ctrl+7**，点 **体验助手示例**。已有工程时，从右上角问号菜单点 **体验智能助手**。示例含 16 行虚构对白。
+2. 选 **本地规则 → 综合检查**，点 **预览输入** 看范围，再点 **开始分析**。整个练习无需联网。
+3. 打开 **审核建议**，核对 `ルナ → 露娜` 的出处，查看第 10 行被误改为 `\V[2]` 的变量，确认应恢复为 `\V[1]`。勾选认可的项，点 **写入所选**。继续修改前可点 **撤销写入**。
+4. 到 **工程问答** 输入“「ミカ」说了什么？”，选右侧引用行核对原译文。
 
-构建本预览版需将两个项目的配套源码并排放置。下方正式版下载仍是 0.9.0，未包含智能助手。
+![审核术语和第 10 行控制符修复，右侧可查看依据](docs/assistant-review.png)
 
-## 正式版下载
+## 用缓存分析角色和剧情
 
-**[下载 Windows x64 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.zip)**　·　[单文件 EXE](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.exe)　·　[正式版与校验值](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.9.0)　·　[图文教程](https://github.com/fkiliver/SakuraTranslator/wiki)
+**从 Unity 缓存整理人名**。打开已有工程，点 **刷新缓存**，或直接打开 XUnity 的 TXT 文件。新游戏还没有缓存时，先按下方步骤安装插件并触发一段对白。也可打开完整包的 `示例/review-cache.txt` 练习。
 
-两个项目提供同一套 **游戏翻译助手 v0.9.0**。选一个下载即可。完整包带示例、说明和 Unity 离线依赖。单文件版在需要时获取缺少的依赖。两种版本都需要另备模型服务。
+> 找出同一角色的不同译名，列出说话人和对应行号。区分称呼和血缘关系，遇到同名角色先保留备选。
 
-解压完整包，双击 **游戏翻译助手.exe**。工程库、模型设置、校对和游戏接入共用一个窗口。已保存的工程和默认预设会从本机原位置读取。
+审核后点 **写入所选**，先保存到工程。退出游戏，回到 **游戏接入 → 预览改动 → 确认安装**，新插件才会使用已更新的词表和剧情记忆。已有缓存不会自动重译，需要在校对页修正并导出补丁。
+
+### 让模型按任务执行
+
+1. **配好两个角色**。在 **模型接口** 配置翻译模型。若使用 Sakura 或 GalTransl，可在 **智能助手 → 分析模型 → 独立模型** 选支持指令与 JSON 的通用模型。可沿用翻译地址，临时密钥单独填写。点 **测试分析**。
+2. **说明目标**。分析方式选 **分析模型**，把上面的要求写入任务目标，点 **模型规划**。核对工具和范围。可从每批 4 行、每轮 3 步、交叉复查 1 项开始。先看 **预览输入**，再确认发送。
+3. **核对证据**。在 **已复查** 列表点 **复查结果**，对照其他行和备选译名。点 **补充疑点** 可再问一次。模型不会替你确认写入。想跑完所有步骤，请在写入前从 **任务历史** 继续执行。
+
+![智能助手的任务目标、选区摘录和执行计划](docs/assistant-model.png)
+
+[七张图看完整流程](docs/assistant.md) · [模型设置与复查示例](https://github.com/fkiliver/SakuraTranslator/wiki/智能助手) · [工程备份](docs/projects.md)
+
+**发送范围**　模型规划只用目标和工程统计。分析、复查或问答会用到所选范围内的相关文本、命中的词条和剧情资料。只向可信服务提交有权处理的材料。任务记录保存在本机，可从 **任务历史** 删除。
 
 ![游戏接入页显示运行环境、模型、策略与待安装文件，路径为示例](docs/studio-unity.png)
 
@@ -50,7 +65,7 @@
 - 用新目录解压，保留旧配置、词表、翻译文件和工程库的备份。旧版默认模型预设可继续读取，另存的 JSON 通过 **模型接口 → 导入预设** 加载。临时密钥请重新填写，游戏插件需要认证时从游戏进程读取 `SAKURA_API_KEY`。
 - 打开已有游戏时先核对目录、模型和 **翻译策略**。可用 **游戏接入 → 工具 → 从 INI 导入策略** 读取旧设置。导入前会列出变更，模型地址和密钥不随 INI 导入。
 - **撤销接入** 仅撤销最近一次安装涉及且未被再次修改的文件。已更新的配置通常可在 `.sakura-backups` 找到原件，详情见[恢复步骤](docs/game-setup.md#验证与撤销)。
-- 工作台只在请求翻译时把游戏文本、所选上文和匹配术语交给你指定的服务。请核对服务归属，勿公开工程数据库或含密钥的配置。
+- 运行时插件翻译时会提交游戏文本、启用的上文、词表与匹配的剧情资料。请核对服务归属，勿公开工程数据库或含密钥的配置。
 
 ## 手动安装 DLL
 
@@ -58,9 +73,9 @@
 
 | 游戏环境 | 下载 | 目标目录 |
 | --- | --- | --- |
-| Mono + BepInEx | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraTranslate.dll) | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
-| IL2CPP + BepInEx | [SakuraTranslate_IL2CPP.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraTranslate_IL2CPP.dll)，改名为 `SakuraTranslate.dll` | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
-| Mono + 已有 ReiPatcher | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraTranslate.dll) | `游戏名_Data/Managed/Translators/` |
+| Mono + BepInEx | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraTranslate.dll) | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
+| IL2CPP + BepInEx | [SakuraTranslate_IL2CPP.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraTranslate_IL2CPP.dll)，改名为 `SakuraTranslate.dll` | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
+| Mono + 已有 ReiPatcher | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraTranslate.dll) | `游戏名_Data/Managed/Translators/` |
 
 [手动安装 XUnity](https://github.com/fkiliver/SakuraTranslator/wiki/XUnity.AutoTranslator安装教程) · [配置和升级步骤](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程)
 
@@ -90,6 +105,7 @@ StaticMaxTokens=512
 DynamicMaxTokensMultiplier=1.5
 DictMode=MatchOriginalText
 Dict={"星乃":["星野","药师","lock"],"森の入口":["森林入口","地名"]}
+StoryNotes={"星乃":"星乃是镇上的药师。"}
 ProtectGameText=True
 FixDegeneration=True
 MaxConcurrency=1
@@ -138,7 +154,7 @@ Debug=False
 
 ## 构建与回归测试
 
-[下载配套双仓源码](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-source.zip)，解压后双击任一仓库的 `start.cmd`。首次启动需要 Python 3.12 或 uv。只从 GitHub 的自动源码包取得一个仓库时，请再取 [RPGMaker_LLM_Translator v0.9.0](https://github.com/fkiliver/RPGMaker_LLM_Translator/tree/v0.9.0) 并将两个目录并排放置。详见[桌面版构建步骤](docs/studio.md#从源码运行与构建)。
+[下载配套双仓源码](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-source.zip)，解压后双击任一仓库的 `start.cmd`。首次启动需要 Python 3.12 或 uv。只从 GitHub 的自动源码包取得一个仓库时，请再取 [RPGMaker_LLM_Translator v0.10.0](https://github.com/fkiliver/RPGMaker_LLM_Translator/tree/v0.10.0) 并将两个目录并排放置。详见[桌面版构建步骤](docs/studio.md#从源码运行与构建)。
 
 在源码仓库根目录使用 .NET 10 SDK 和 Node.js 24 运行以下命令。编译基线为 XUnity 5.4.4。使用成品插件和桌面工作台无需安装这些开发工具。
 
