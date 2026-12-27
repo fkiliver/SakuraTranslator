@@ -351,6 +351,80 @@ void ProperNames()
     }
 }
 
+void ButtonLabels()
+{
+    var rules = ImageButtonLabels.Parse("""{"Play|Icon":"开始","Play|Disabled":"暂无存档"}""");
+    Check(ImageButtonLabels.Match(rules, "Play", "Icon") == "开始", "Exact image pair");
+    Check(ImageButtonLabels.Match(rules, "Play", "Disabled") == "暂无存档", "Alternate sprite");
+    Check(ImageButtonLabels.Match(rules, "Play", "Other") == null, "Matched unrelated sprite");
+    Check(ImageButtonLabels.Match(rules, "play", "Icon") == null, "Case-insensitive match");
+    Check(ImageButtonLabels.Match(rules, "Other", "Icon") == null, "Matched unrelated button");
+    Check(ImageButtonLabels.Parse("").Count == 0, "Default overlays enabled");
+    foreach (var invalid in new[] { "[]", """{"A|B":3}""", """{"Play":"text"}""",
+            """{"|B":"text"}""", """{"A|B":"<b>label</b>"}""", """{"A|B":"bad\nline"}""" })
+    {
+        bool failed = false;
+        try { ImageButtonLabels.Parse(invalid); }
+        catch (FormatException) { failed = true; }
+        Check(failed, "Accepted invalid text labels");
+    }
+}
+
+void NumericRules()
+{
+    var file = Path.Combine(AppContext.BaseDirectory, "game-rules.json");
+    foreach (var row in System.Text.Json.JsonSerializer.Deserialize<string[][]>(File.ReadAllText(file))!)
+    {
+        var parts = GameSyntax.Scan(row[0]);
+        bool Same(string t) => GameSemantics.SameRules(row[0], parts, t, GameSyntax.Scan(t, parts));
+        Check(Same(row[1]), "Valid translation rejected: " + row[1]);
+        Check(!Same(row[2]), "Meaning changed without warning: " + row[2]);
+    }
+    var endpoint = host.Create(new() { ["ProtectGameText"] = "True", ["ModelVersion"] = "2.0beta1" });
+    var failed = host.Run(endpoint, "合計22点以上", Reply.Text("总计超过22点"));
+    Check(failed.Output == null && failed.Error?.Contains("Numeric rule") == true, "Saved changed threshold");
+    var retry = host.Create(new() {
+        ["FixDegeneration"] = "True", ["ProtectGameText"] = "True", ["ModelVersion"] = "2.0beta1"
+    });
+    var result = host.Run(retry, "合計22点以上", Reply.Text("总计超过22点"), Reply.Text("总计⟦S0⟧"));
+    Check(result.Output == "总计22点及以上" && host.Requests[1].User.Contains("包含边界"), "No targeted numeric retry");
+    Check(host.Requests[1].User.Contains("⟦S0⟧->⟦S0⟧ #数值条件 22点及以上"), "Retry lacks bound marker");
+    var invalid = host.Run(retry, "合計22点以上", Reply.Text("总计超过21点"), Reply.Text("总计超过⟦S0⟧"));
+    Check(invalid.Output == null && invalid.Error?.Contains("Numeric rule") == true, "Contradictory override");
+    var local = host.Run(retry, "22点以上", Reply.Text("超过22点"));
+    Check(local.Output == "22点及以上" && host.Requests.Length == 1, "Local bound recovery");
+    Success(endpoint, "道が1つ", "一条路");
+}
+
+void LocalNames()
+{
+    var endpoint = host.Create(new() { ["ProtectGameText"] = "True", ["ModelVersion"] = "2.0beta1" });
+    foreach (string label in new[] { "日本語", "简体中文\n繁體中文", "<b>日本語</b>", "  中文（繁體）  " })
+        Check(host.Run(endpoint, label).Output == label && host.Requests.Length == 0, "Sent a language selector");
+    Success(endpoint, "日本語を読む", "阅读日语");
+    var name = host.Run(endpoint, "ミナ（Mina）", Reply.Text("米娜⟦S0⟧"));
+    Check(name.Output == "米娜（Mina）", "Misspelled annotation");
+    Check(host.Run(endpoint, "ミナ（Mina）", Reply.Text("米娜（Mia）")).Output == null, "Missing alias cached");
+    var terms = new TermIndex();
+    terms.Add("Mina", "Mia", "", true);
+    var plan = new GameText("ミナ（Mina）", true, terms, null!);
+    string translated = plan.Request;
+    Check(plan.TryRestore(ref translated, out _) && translated == "ミナ（Mia）", "User override ignored");
+    var named = host.Create(new() {
+        ["ProtectGameText"] = "True", ["ModelVersion"] = "2.0beta1", ["DictMode"] = "MatchOriginalText",
+        ["Dict"] = """{"ミナ":["米娜","角色","lock"]}"""
+    });
+    var message = host.Run(named, @"「ミナ（Mina）、\V[40]の値は17点未満だよ。」",
+        Reply.Text("「⟦S0⟧⟦S1⟧的值不到17点哦。」"));
+    Check(message.Output == @"「米娜（Mina），\V[40]的值不到17点哦。」" &&
+        host.Request.User.Contains("专名 米娜（Mina） 角色") && host.Request.User.Contains("游戏变量") &&
+        !host.Request.User.Contains("⟦S2⟧"), "Separate alias caused variable loss");
+    var kept = host.Run(named, @"ミナ、\V[1]の順", Reply.Text("⟦S0⟧和⟦S1⟧的顺序"));
+    Check(kept.Output == @"米娜和\V[1]的顺序", "Changed an existing connector");
+    const string script = "${f(\"（Mina）\")}";
+    Check(new GameText(script, true, terms, null!).Request == "⟦S0⟧", "Overlapping control and name locks");
+}
+
 void ExactMenus()
 {
     var endpoint = host.Create(new() {
@@ -551,6 +625,7 @@ foreach (var (name, test) in new (string, Action)[] {
     (nameof(Sakura), Sakura), (nameof(Replies), Replies), (nameof(Timeout), Timeout),
     (nameof(TraditionalChinese), TraditionalChinese), (nameof(EndpointSettings), EndpointSettings),
     (nameof(SyntaxCorpus), SyntaxCorpus), (nameof(ProperNames), ProperNames), (nameof(SmartHistory), SmartHistory),
+    (nameof(ButtonLabels), ButtonLabels), (nameof(NumericRules), NumericRules), (nameof(LocalNames), LocalNames),
     (nameof(LongStory), LongStory), (nameof(ExactMenus), ExactMenus),
     (nameof(DialogueMarkers), DialogueMarkers),
     (nameof(GameTextChecks), GameTextChecks), (nameof(ControlArguments), ControlArguments),

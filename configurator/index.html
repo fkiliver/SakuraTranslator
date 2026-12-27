@@ -171,7 +171,20 @@
           <label>忘记上文（秒）<input id="HistoryTimeoutSeconds" type="number" min="1" max="3600" value="120" required></label>
         </div>
         <p class="hint">历史条数填 0 关闭。长剧情按同场景的说话人和专名找回早先的相关对白，保留最近的句子。支持 Sakura 2 和 GalTransl 3 / 4。</p>
-        <label class="toggle"><span>保护游戏文本<small>保留反引号、嵌套调用、符号、标签和换行。纯代码不请求模型。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
+        <label class="toggle"><span>保护游戏文本<small>保留反引号、调用、符号、标签和换行，保护语言选项与括号内的英文名。校验数值条件。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
+        <details class="menuRules" id="componentOptions">
+          <summary>Unity 文字组件与图片按钮</summary>
+          <label>文字组件预设<select id="componentMode" data-local>
+            <option value="preserve">沿用游戏现有配置</option>
+            <option value="core">常用组件 · UGUI / TMP / UI Toolkit / NGUI / FairyGUI</option>
+            <option value="text">扩展 · 增加 3D TextMesh</option>
+            <option value="imgui">旧式界面 · 再增加 IMGUI</option>
+          </select></label>
+          <p class="hint" id="componentHelp">仅在需要时调整。取决于游戏版本与已安装的组件。</p>
+          <label>图片按钮中文标签 · 仅 Mono<textarea id="buttonLabels" rows="4" maxlength="16000" placeholder="按钮名|图片名=中文&#10;StartButton|StartImage=开始游戏" spellcheck="false"></textarea></label>
+          <p class="hint">只匹配同名按钮和图片，已有文字时跳过。不做 OCR，不替换图片。每行一条，清空后重新安装可关闭。</p>
+          <button id="buttonExamples" type="button">补充四个标题按钮示例</button>
+        </details>
         <details class="menuRules">
           <summary>保留已汉化的菜单原文</summary>
           <p class="hint">每行一条，完整匹配才会跳过模型、词表和繁简转换。清空即关闭。已缓存的译文请到「译文校对」处理。</p>
@@ -215,7 +228,7 @@
     <input type="file" id="patchInput" accept=".txt" hidden>
     <div class="row toolHead"><div><h2 id="cacheTitle"></h2><p id="cacheSummary"></p></div>
     <div class="actions"><button id="discoverTerms">提取专名</button><button id="fixNames">统一说话人</button><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
-      <select id="lineLimit" aria-label="每行参考宽度" title="设置可见文字的参考宽度"><option value="0">行宽不限</option><option value="12">每行 12 字</option><option value="18">每行 18 字</option><option value="24">每行 24 字</option><option value="32">每行 32 字</option><option value="40">每行 40 字</option></select><select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="unchecked" id="pendingRows" hidden>尚未校对</option><option value="checked" id="reviewedRows" hidden>已校对</option><option value="conflict" id="conflictRows" hidden>缓存已变化</option><option value="edited">已修改</option><option value="error">格式错误</option><option value="number">数字或百分比变化</option><option value="quotes">对白引号变化</option><option value="address">句首称呼需核对</option><option value="width" disabled>超出参考行宽</option></select>
+      <select id="lineLimit" aria-label="每行参考宽度" title="设置可见文字的参考宽度"><option value="0">行宽不限</option><option value="12">每行 12 字</option><option value="18">每行 18 字</option><option value="24">每行 24 字</option><option value="32">每行 32 字</option><option value="40">每行 40 字</option></select><select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="unchecked" id="pendingRows" hidden>尚未校对</option><option value="checked" id="reviewedRows" hidden>已校对</option><option value="conflict" id="conflictRows" hidden>缓存已变化</option><option value="edited">已修改</option><option value="error">格式错误</option><option value="number">数字或百分比变化</option><option value="meaning">数值条件变化</option><option value="name">专名或语言标签变化</option><option value="quotes">对白引号变化</option><option value="address">句首称呼需核对</option><option value="width" disabled>超出参考行宽</option></select>
     </div></div>
     <p id="widthNote" hidden>按全角字估算，两个半角计一字。动态变量和字号不计入，原有换行保持不变。</p>
     <div class="proofRow labels"><span>行号</span><span>日文原文</span><span>中文译文</span><span>操作</span></div>

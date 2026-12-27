@@ -81,7 +81,7 @@
       $(id).classList.toggle('ok',!!match);
     }
     if (approval) {
-      try { if (JSON.stringify(values().Sakura)===preparedSettings) return; } catch { /* stale */ }
+      try { if (JSON.stringify(values())===preparedSettings) return; } catch { /* stale */ }
       invalidate();
       status('设置已改变，请重新准备安装。');
     }
@@ -278,7 +278,9 @@
     const options={
       HistoryMode:$('HistoryMode').value,DictMode:$('DictMode').value,
       Dict:JSON.parse(glossaryJson() || '{}'),
-      KeepOriginal:Ini.keepLabels(Ini.keepJson($('keepLabels').value))
+      KeepOriginal:Ini.keepLabels(Ini.keepJson($('keepLabels').value)),
+      ComponentMode:$('componentMode').value,
+      ImageButtonLabels:JSON.parse(Ini.buttonJson($('buttonLabels').value) || '{}')
     };
     for (const id of policyNumbers) {
       if (!$(id).validity.valid) throw Error('请先检查剧情上下文的数字范围。');
@@ -305,10 +307,14 @@
         const options=out.options;
         const terms=parseTerms(JSON.stringify(options.Dict));
         const labels=Ini.keepLabels(JSON.stringify(options.KeepOriginal));
+        const buttons=Ini.buttonLines(JSON.stringify(options.ImageButtonLabels || {}));
         if (!confirm('载入「'+projectsUI.active().name+'」的工程策略和 '+terms.length+' 个词条？将替换页面中的翻译策略和术语表，模型连接不变。')) return;
         for (const id of [...policyNumbers,'HistoryMode','DictMode']) $(id).value=options[id];
         for (const id of policyFlags) $(id).checked=options[id];
         $('keepLabels').value=labels.join('\n');
+        $('componentMode').value=options.ComponentMode || 'preserve';
+        $('buttonLabels').value=buttons;
+        $('componentOptions').open=!!buttons || $('componentMode').value!=='preserve';
         $('rows').replaceChildren();
         for (const term of terms) addTerm(...term);
         policyRev=out.rev;
@@ -328,12 +334,13 @@
   $('prepare').onclick=()=>run(async()=>{
     invalidate();
     if (!game || !update()) throw Error('请先核对模型和配置。');
-    const settings=values().Sakura;
+    const all=values(), settings=all.Sakura, compatibility=$('componentMode').value;
+    if (settings.ImageButtonLabels && game.runtime!=='Mono') throw Error('图片按钮标签仅支持 Mono，请先清空映射。');
     if (Ini.endpointHint(settings.Endpoint,settings.ApiProtocol)) throw Error('请核对模型地址和接口协议。');
-    const snapshot=JSON.stringify(settings);
+    const snapshot=JSON.stringify(all);
     status('正在准备文件并检查版本，尚未修改游戏…');
-    const plan=await call('prepare',{ticket:game.ticket,settings});
-    if (snapshot!==JSON.stringify(values().Sakura)) throw Error('配置已变化，请重新准备安装。');
+    const plan=await call('prepare',{ticket:game.ticket,settings,compatibility});
+    if (snapshot!==JSON.stringify(values())) throw Error('配置已变化，请重新准备安装。');
     if (!plan.changes.length) { status('插件与配置已是目标版本，无需写入。',true);return; }
     preparedSettings=snapshot;approval=plan.ticket;
     installPath=plan.target;
@@ -350,13 +357,15 @@
     const history=Number(settings.HistorySize)?historyModes[settings.HistoryMode]+' · '+settings.HistorySize+' 句':'关闭';
     info('installSummary','将日文发往 '+new URL(settings.Endpoint).host+' · '+settings.ApiModel+
       '\n历史 '+history+' · 控制符保护 '+(settings.ProtectGameText==='True'?'开启':'关闭')+
+      '\n文字组件 · '+$('componentMode').selectedOptions[0].textContent+
+      ' · 图片按钮 '+Object.keys(JSON.parse(settings.ImageButtonLabels || '{}')).length+' 条'+
       (settings.UseApiKey==='True'?'\n游戏进程需设置 SAKURA_API_KEY。':''));
     $('installSummary').hidden=false;
     status('请确认目录和文件清单。安装后会在本机保存本次变更的文件名和校验值，用于撤销。'+
       (undo?'继续安装会替换上次撤销记录。':''));
   });
   $('applyGame').onclick=()=>run(async()=>{
-    if (!approval || !game || JSON.stringify(values().Sakura)!==preparedSettings) throw Error('请先重新准备安装。');
+    if (!approval || !game || JSON.stringify(values())!==preparedSettings) throw Error('请先重新准备安装。');
     const untested=tested===JSON.stringify(probeData())?'':'\n当前参数尚未通过试译。';
     if (!confirm('确认游戏已退出，向「'+game.name+'」安装并启用 Sakura 翻译？\n目标目录 · '+installPath+'\n'+
         $('installSummary').textContent+untested+(game.missing_bootstrap.length?'\n请确认已有加载器可以正常启动。':''))) return;

@@ -1,5 +1,6 @@
 """Patch only translation-related INI keys. Preserve the game's other sections and comments."""
 
+import json
 import re
 from urllib.parse import urlsplit
 
@@ -25,6 +26,7 @@ KEYS = frozenset(
         "TopPOverride",
         "ProtectGameText",
         "KeepOriginal",
+        "ImageButtonLabels",
         "FixDegeneration",
         "EnableShortDelay",
         "DisableSpamChecks",
@@ -63,11 +65,55 @@ def validate_endpoint(endpoint):
     return parts
 
 
-def merge(raw, settings):
+def text_frameworks(mode):
+    if mode == "preserve":
+        return {}
+    if mode not in ("core", "text", "imgui"):
+        raise ValueError("未知的文字组件预设。")
+    entries = {
+        "Enable" + kind: "True"
+        for kind in ("UGUI", "UIElements", "NGUI", "TextMeshPro", "FairyGUI")
+    }
+    entries["EnableTextMesh"] = str(mode != "core")
+    entries["EnableIMGUI"] = str(mode == "imgui")
+    return entries
+
+
+def validate_buttons(raw):
+    if not raw:
+        return
+
+    def pairs(items):
+        if len(items) != len(dict(items)):
+            raise ValueError("图片按钮映射重复。")
+        return dict(items)
+
+    try:
+        rules = json.loads(raw, object_pairs_hook=pairs)
+    except (ValueError, RecursionError):
+        raise ValueError("图片按钮映射格式有误或包含重复条目。") from None
+    if not isinstance(rules, dict) or len(rules) > 64:
+        raise ValueError("图片按钮映射必须为对象，最多 64 条。")
+    for key, value in rules.items():
+        names = key.split("|")
+        if (
+            len(names) != 2
+            or not isinstance(value, str)
+            or len(value) > 40
+            or any(
+                not part or part.strip() != part or len(part) > 96 or re.search(r"[\x00-\x1f<>|=]", part)
+                for part in (*names, value)
+            )
+        ):
+            raise ValueError("请按“按钮名|图片名=中文”填写图片按钮映射。")
+
+
+def merge(raw, settings, compatibility="preserve"):
     if set(settings) - KEYS or any(
         not isinstance(v, str) or re.search(r"[\r\n\0]", v) for v in settings.values()
     ):
         raise ValueError("插件配置含未知字段或换行。")
+    validate_buttons(settings.get("ImageButtonLabels", ""))
     validate_endpoint(settings.get("Endpoint", ""))
     if not settings.get("ApiModel", "").strip():
         raise ValueError("请先填写模型 ID。")
@@ -79,6 +125,8 @@ def merge(raw, settings):
         "General": {"Language": "zh", "FromLanguage": "ja"},
         "Sakura": settings,
     }
+    if frameworks := text_frameworks(compatibility):
+        groups["TextFrameworks"] = frameworks
     pending = {g.lower(): {k.lower(): (k, v) for k, v in fields.items()} for g, fields in groups.items()}
     sections, known, output, active = set(), set(), [], None
 

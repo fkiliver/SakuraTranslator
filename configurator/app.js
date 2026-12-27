@@ -2,7 +2,7 @@
 const byId = id => document.getElementById(id);
 for (const el of document.querySelectorAll('#connection input:not([data-local]),#connection select:not([data-local])'))
   el.setAttribute('form','editor');
-const fields = [...document.querySelectorAll('#editor [id], #connection [id]:not([data-local])')].filter(el =>
+const fields = [...document.querySelectorAll('#editor [id]:not([data-local]), #connection [id]:not([data-local])')].filter(el =>
   el.matches('input:not([type=file]),select') && !['profile','loader'].includes(el.id));
 let original = '';
 let fileName = '';
@@ -68,7 +68,9 @@ function values() {
   sakura.Endpoint = modelAddress();
   sakura.Dict = glossaryJson();
   sakura.KeepOriginal = Ini.keepJson(byId('keepLabels').value);
-  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
+  sakura.ImageButtonLabels = Ini.buttonJson(byId('buttonLabels').value);
+  return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'},
+    ...Ini.frameworks(byId('componentMode').value), Sakura:sakura};
 }
 
 // Proofreading and glossary export do not depend on endpoint or sampling settings.
@@ -95,6 +97,13 @@ function update() {
   byId('install').textContent = '关闭游戏后，将下载的文件放到游戏目录下的 ' +
     (byId('loader').value === 'Config.ini' ? 'AutoTranslator\\Config.ini' : 'BepInEx\\config\\AutoTranslatorConfig.ini') + '。';
   try {
+    const mode=byId('componentMode').value;
+    byId('componentHelp').textContent={
+      preserve:'不更改原有组件开关。标题始终为空时，先确认界面是否使用了图片文字。',
+      core:'启用五种常用组件，关闭 TextMesh 和 IMGUI。取决于游戏实际使用的组件和版本。',
+      text:'在常用组件基础上启用 TextMesh，关闭 IMGUI。适用于场景里的立体文字。',
+      imgui:'同时开启 TextMesh 和 IMGUI。可能采集到其他插件窗口，建议仅在旧式界面缺字时使用。'
+    }[mode];
     const settings = values();
     const warnings = [Ini.endpointHint(settings.Sakura.Endpoint,settings.Sakura.ApiProtocol)];
     output = Ini.merge(original,settings);
@@ -134,6 +143,7 @@ function load(text, name) {
   const get = (key, fallback = '') => map?.get(key.toLowerCase())?.value ?? fallback;
   const terms = parseTerms(get('Dict') || '{}');
   const labels = Ini.keepLabels(get('KeepOriginal'));
+  const buttons = Ini.buttonLines(get('ImageButtonLabels'));
   const protocol = get('ApiProtocol','ChatCompletions');
   if (!/^(ChatCompletions|Responses)$/i.test(protocol)) throw Error('不支持该 ApiProtocol，请检查接口协议。');
   const profile = byId('profile');
@@ -159,6 +169,8 @@ function load(text, name) {
   }
   byId('rows').replaceChildren();
   byId('keepLabels').value=labels.join('\n');
+  byId('buttonLabels').value=buttons;
+  byId('componentOptions').open=!!buttons;
   for (const term of terms) addTerm(...term);
   original = text;
   fileName = name;
@@ -247,6 +259,14 @@ const initModelDefaults=ModelProfile.attach({
   download: (name,value) => download(name,JSON.stringify(value,null,2)),
   error: notice
 });
+byId('buttonExamples').onclick = () => {
+  const field=byId('buttonLabels');
+  try {
+    field.value=Ini.buttonLines(Ini.buttonJson(field.value,true));
+    byId('editor').dispatchEvent(new Event('input'));
+    field.focus();
+  } catch (error) { notice(error.message); }
+};
 byId('menuExamples').onclick = () => {
   const field=byId('keepLabels');
   field.value=Ini.keepLabels(Ini.keepJson(field.value,Ini.menuExamples)).join('\n');

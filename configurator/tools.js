@@ -202,6 +202,8 @@ const GameReview = (() => {
           filter === 'edited' && !row.modified || filter==='checked' && !row.checked ||
           filter === 'unchecked' && row.checked || filter==='conflict' && row.previous===undefined ||
           filter === 'error' && !errors.length || filter === 'number' && !hints.includes('数字或百分比变化') ||
+          filter === 'meaning' && !hints.includes('数值条件变化') ||
+          filter === 'name' && !hints.some(h=>h.startsWith('专名或语言标签变化')) ||
           filter === 'quotes' && !hints.includes('对白引号变化') ||
           filter === 'address' && !hints.includes('句首称呼需核对') ||
           filter === 'width' && !hints.some(h=>h.startsWith('超出参考行宽'))) return false;
@@ -276,7 +278,7 @@ const GameReview = (() => {
     try {
       const text = Ini.decode(await file.arrayBuffer());
       if (destination !== rows || active !== 'proof') return;
-      const plan = Inspection.planPatch(rows,Inspection.parseCache(text));
+      const plan = Inspection.planPatch(rows,Inspection.parseCache(text),lookup);
       const counts = '可合并 ' + plan.changes.length + ' 条，已相同 ' + plan.same + ' 条，保留当前修改 ' +
         plan.edited + ' 条，未匹配 ' + plan.missing + ' 条，跳过规则、重复或异常 ' + plan.skipped + ' 行。';
       if (!plan.changes.length) { notice(counts); return; }

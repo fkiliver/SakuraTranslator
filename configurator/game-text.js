@@ -197,17 +197,104 @@ const GameSyntax = (() => {
       if (!term[2] && !target.parts.some(part=>part.includes(term[1]))) return term.slice(0,2);
     return null;
   }
-  // Compare visible quantities per line. Never count control arguments or coerce to a JS number.
+  // Only standalone language selectors and short Latin annotations are automatic locks.
+  const language=/^(?:日本語|にほんご|日本语|中文|简体中文|簡體中文|繁体中文|繁體中文|中文[（(][简簡繁][体體][）)]|中文[（(][簡简繁][）)]|中国語[（(][簡繁]体字?[）)]|英語|英语|English|Japanese|한국어|韓国語|Français|Español|Deutsch|Italiano|Português|Русский)$/;
+  const alias=/[（(][ \t　]*([A-Za-zＡ-Ｚａ-ｚ][A-Za-zＡ-Ｚａ-ｚ0-9０-９.'’＆&＋+·_-]{0,31}(?:[ 　][A-Za-zＡ-Ｚａ-ｚ0-9０-９.'’＆&＋+·_-]{1,24}){0,3})[ \t　]*[）)]/g;
+  function languageSelector(parsed) {
+    return !!parsed.plain.trim() && parsed.plain.split(/\r\n?|\n/).every(s=>!s.trim() || language.test(s.trim()));
+  }
+  function nameLabel(line) {
+    const m=line.matchAll(alias).next().value;
+    if (!m || !m.index || m.index+m[0].length!==line.length) return null;
+    return {name:line.slice(0,m.index).trim(),alias:m[1]};
+  }
+  function nameChanged(left,right,lookup) {
+    if (left.plain===right.plain) return '';
+    const rows=right.plain.split(/\r\n?|\n/);
+    const explicit=(s,line)=>lookup && (lookup({parts:[s]}).some(term=>term[2]) ||
+      lookup({parts:[line]}).some(term=>term[2] && term[0].includes(s)));
+    for (const [i,line] of left.plain.split(/\r\n?|\n/).entries()) {
+      const label=line.trim(), dest=rows[i] || '';
+      if (language.test(label) && label!==dest.trim() && !explicit(label,line)) return label;
+      const aliases=Array.from(dest.matchAll(alias),m=>m[1]);
+      let next=0;
+      for (const match of line.matchAll(alias)) {
+        if (explicit(match[0],line)) continue;
+        const index=aliases.indexOf(match[1],next);
+        if (index<0) return match[1];
+        next=index+1;
+      }
+    }
+    return '';
+  }
+
+  // Compare bounds with their operands. Control arguments are already absent from plain.
+  const narrow = line => line.replace(/[０-９，．％－＋：～＜＞＝]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0))
+    .replace(/−/g,'-').replace(/\u3000/g,' ');
+  const qty=/(?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?(?:[ \t]*%)?/g;
+  // Alternatives must correspond to operators, including empty captures.
+  const operators=["ge","le","lt","gt","eq","ne"];
+  const unit=String.raw`(?:ターン|レベル|ポイント|時間|小时|小時|秒钟|秒鐘|分钟|分鐘|回合|[点點分枚張张回次人名位把個个件本匹日天秒時时岁歳歲円元级級层層階倍体體颗顆种種万萬年月台只隻连連]|[Ll][Vv]\.?|[HhMm][Pp])?`;
+  const before=new RegExp('(?:'+
+    '(大[于於]等[于於]|(?:大[于於]|高[于於]|超[过過])或等[于於]|(?:等[于於]|[达達]到)或(?:超[过過]|大[于於]|高[于於])|不[小低少][于於]|(?:至少|最少)(?:需要?|要)?(?:持有|[拥擁]?有|收集|[获獲]得|[击擊][败敗]|[达達]到)?|[达達]到?|[满滿]|>=|[≥≧])|'+
+    '(小[于於]等[于於]|(?:小[于於]|低[于於]|少[于於])或等[于於]|等[于於]或(?:小[于於]|低[于於]|少[于於])|不[大高多][于於]|不超[出过過]|(?:至多|最多)(?:能|只?可(?:以)?)?(?:持有|[拥擁]?有|收集|[获獲]得|[携攜][带帶]|使用)?|<=|[≤≦])|'+
+    '(未[达達]到?|[未不][满滿満]|不到|不足|[少低小][于於]|<)|'+
+    '([高大多][于於]|超[过過]|>)|'+
+    '(ちょうど|丁度|ぴったり|(?:恰好|刚好|剛好|正好|恰巧)(?:[为為是])?|等[于於]|==)|'+
+    '(不等[于於]|!=|≠)'+')$');
+  const after=new RegExp('^'+unit+' *(?:'+
+    '((?:或|及|か|和)?以上|起步|を下回ら(?:ない|ず))|'+
+    '((?:或|及|か|和)?(?:以下|以內|以内)|を超え(?:ない|ず|ません))|'+
+    '(未[満满滿]|を下回|に満たな)|'+
+    '(を[超越]え|を上回|超(?!过|過))|'+
+    '(ちょうど|丁度|ぴったり)|'+
+    '(ではない|でない)'+')');
+  const join=new RegExp('^'+unit+' *((?:~|〜|至|到|から|[-–—]|:|比))$');
+  const relation=m=>m && operators[m.slice(1).findIndex(Boolean)];
+  const factsCache=new WeakMap();
+  function facts(parsed) {
+    if (factsCache.has(parsed)) return factsCache.get(parsed);
+    const rows=parsed.plain.split(/\r\n?|\n/).map(line=>{
+      const text=narrow(line).replace(/\t/g,' '), rules=[], numbers=[], sensitive=[];
+      let prev='', end=0;
+      for (const m of text.matchAll(qty)) {
+        const i=m.index, gap=text.slice(Math.max(end,i-24),i).trim();
+        const link=prev && i-end<=24 && join.exec(gap);
+        const sign=!link && /[+-]$/.test(gap)?gap.slice(-1):'';
+        const first=relation(before.exec(gap.slice(0,gap.length-sign.length).trimEnd()));
+        end=i+m[0].length;
+        const last=relation(after.exec(text.slice(end,end+24).trimStart()));
+        const value=sign+m[0].replace(/[, ]/g,'');
+        numbers.push(value);
+        if (link) rules.push((/[:比]/.test(link[1])?'ratio':'range')+prev+'|'+value);
+        if (first) rules.push(first+value);
+        if (last && last!==first) rules.push(last+value);
+        if (sign || value.endsWith('%')) sensitive.push(value);
+        prev=value;
+      }
+      return {rules:rules.sort().join('/'), sensitive:sensitive.sort().join('/'),
+        count:numbers.length, numbers:numbers.sort().join('|')};
+    });
+    factsCache.set(parsed,rows);
+    return rows;
+  }
+  const digit=/[0-9０-９]/;
+  // Import enforces the runtime checks. Manual review distinguishes a changed
+  // comparison from a changed quantity, without duplicate alerts for percentages.
+  function meaningChanged(left,right,strict=false) {
+    if (left.plain===right.plain || !digit.test(left.plain)) return false;
+    const dest=facts(right);
+    return facts(left).some((a,i)=>{
+      const b=dest[i];
+      return !!(a.rules && a.rules!==b?.rules || strict && (
+        a.sensitive && a.sensitive!==b?.sensitive ||
+        a.count && a.count===b?.count && a.numbers!==b.numbers));
+    });
+  }
   function numbersChanged(left,right) {
-    if (!/[0-9０-９]/.test(left.plain) && !/[0-9０-９]/.test(right.plain)) return false;
-    const quantities = line => {
-      const text = line.replace(/[０-９，．％－＋]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0))
-        .replace(/−/g,'-');
-      const matches = text.match(/[+-]?(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?(?:[ \t]*%)?/g) || [];
-      return matches.map(v=>v.replace(/[, \t]/g,'')).sort().join('|');
-    };
-    const a=left.plain.split(/\r\n?|\n/), b=right.plain.split(/\r\n?|\n/);
-    return a.length === b.length && a.some((line,i)=>quantities(line)!==quantities(b[i]));
+    if (left.plain===right.plain || !digit.test(left.plain) && !digit.test(right.plain)) return false;
+    const a=facts(left), b=facts(right);
+    return a.length===b.length && a.some((r,i)=>r.numbers!==b[i].numbers);
   }
   function quotesChanged(left,right) {
     const outline=s=>(s.match(/[「」『』]/g)||[]).join('');
@@ -250,6 +337,6 @@ const GameSyntax = (() => {
     }
     return widest>limit*2 ? '第 '+longest+' 行约 '+widest/2+' 字，参考上限 '+limit : '';
   }
-  return {scan,validate,dictionary,missed,numbersChanged,quotesChanged,addressTerm,addressMoved,widthWarning,japanese,resource};
+  return {scan,validate,dictionary,missed,languageSelector,nameLabel,nameChanged,meaningChanged,numbersChanged,quotesChanged,addressTerm,addressMoved,widthWarning,japanese,resource};
 })();
 if (typeof module!=='undefined') module.exports=GameSyntax;

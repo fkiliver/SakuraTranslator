@@ -446,3 +446,32 @@ def save(
         )
         db.execute("UPDATE projects SET active=?,touched=? WHERE id=?", (draft, now, project))
         return {"rev": rev + 1, "project": _card(_get(db, project))}
+
+
+def review_position(project, slot, stamp, *, update=None):
+    """Optional desktop cursor, isolated from draft revisions and web settings.
+
+    Do not mark an edit or touch project ordering merely because a user read a line.
+    Store a row number and fingerprint only. Cache appends keep the same draft key.
+    """
+    with _transaction(update is not None) as db:
+        if update is not None:
+            db.execute("""CREATE TABLE IF NOT EXISTS review_positions (
+                draft INTEGER PRIMARY KEY REFERENCES drafts(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL, fingerprint TEXT NOT NULL)""")
+            pos, fingerprint = update
+            db.execute(
+                """INSERT INTO review_positions(draft,position,fingerprint)
+                   SELECT id,?,? FROM drafts WHERE project=? AND slot=? AND stamp=?
+                   ON CONFLICT(draft) DO UPDATE SET position=excluded.position, fingerprint=excluded.fingerprint""",
+                (pos, fingerprint, project, slot, stamp),
+            )
+        elif db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_positions'").fetchone():
+            row = db.execute(
+                """SELECT p.position, p.fingerprint FROM review_positions p JOIN drafts d ON d.id=p.draft
+                   WHERE d.project=? AND d.slot=? AND d.stamp=?""",
+                (project, slot, stamp),
+            ).fetchone()
+            if row:
+                return tuple(row)
+    return None

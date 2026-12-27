@@ -51,12 +51,14 @@ class Install:
         ):
             raise ValueError("游戏、配置或插件已发生变化，请重新选择游戏并确认。")
 
-    def prepare(self, settings):
+    def prepare(self, settings, compatibility="preserve"):
         if self.applied:
             raise ValueError("已完成安装，请重新识别目录后再更新。")
         self.verify()
         game = self.game
-        config = merge(self.config, settings)
+        if settings.get("ImageButtonLabels") and game.runtime != "Mono":
+            raise ValueError("图片按钮中文标签仅支持 Mono，请先清空映射。普通文字组件预设仍可用。")
+        config = merge(self.config, settings, compatibility)
         plugin = self.plugins[game.runtime]
         if not plugin.is_file():
             raise ValueError("缺少匹配的 Sakura 插件。请使用完整助手或先编译对应的 DLL。")

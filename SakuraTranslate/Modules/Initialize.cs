@@ -131,6 +131,7 @@ namespace SakuraTranslate
             _enableTemperatureOverride = TryDecimal(Setting("TemperatureOverride"), 2, out _temperatureOverride);
             _enableTopPOverride = TryDecimal(Setting("TopPOverride"), 1, out _topPOverride);
             _debug = Flag("Debug");
+            ImageButtonLabels.Configure(Setting("ImageButtonLabels"));
         }
 
         private static T Mode<T>(string text, T fallback) where T : struct

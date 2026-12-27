@@ -9,6 +9,7 @@ namespace SakuraTranslate.Helpers
     internal sealed class GameText
     {
         private static readonly Regex Marker = new Regex(@"⟦S[0-9]+⟧");
+        private static readonly Regex Variable = new Regex(@"^[\\\x1b¥￥][Vv]\[");
         private static readonly Regex Prose = new Regex(@"[\p{L}\p{N}]");
         private readonly string _source, _terms;
         internal readonly List<GameSyntax.Part> Parts;
@@ -16,9 +17,13 @@ namespace SakuraTranslate.Helpers
         private readonly List<TermIndex.Hit> _locks = new List<TermIndex.Hit>();
         private readonly Dictionary<string, string> _mapped = new Dictionary<string, string>();
         private List<GameSyntax.Part> _expected;
+        private List<KeyValuePair<string, string>> _separators;
         internal bool Protected { get; private set; }
         internal string Request { get; private set; }
         internal string Hints { get; private set; }
+        internal bool RuleMismatch { get; private set; }
+        private readonly bool _checkRules;
+        internal bool GuardedRules { get; private set; }
         internal bool Broken => Protected && Parts.Exists(p => p.Type == GameSyntax.Kind.Broken);
         internal bool Local => Protected && _expected.Count != 0 &&
             !Prose.IsMatch(GameSyntax.Visible(Request, _expected));
@@ -45,6 +50,8 @@ namespace SakuraTranslate.Helpers
                 }
                 if (full == null) _terms = string.Join("\n", hints.ToArray());
             }
+            _checkRules = protect;
+            if (protect) GameSemantics.AddNames(source, Parts, _locks);
             Protected = protect || _locks.Count != 0;
             Prepare(false);
         }
@@ -53,16 +60,23 @@ namespace SakuraTranslate.Helpers
         // Simple markup such as <color=#fff> stays visible until a formatting retry.
         internal void Prepare(bool retry)
         {
-            Hints = _terms;
+            if (retry && RuleMismatch && !GuardedRules)
+            {
+                GuardedRules = true;
+                GameSemantics.AddRules(_source, Parts, _locks);
+            }
+            Hints = GuardedRules ? (_terms.Length == 0 ? "" : _terms + "\n") + GameSemantics.RetryHint : _terms;
             Request = _source;
             _expected = Parts;
             RestoredParts = null;
             _mapped.Clear();
+            _separators = null;
+            string address = null;
             if (!Protected || Broken || (Parts.Count == 0 && _locks.Count == 0)) return;
             var reserved = new HashSet<string>();
             foreach (Match m in Marker.Matches(_source)) reserved.Add(m.Value);
             var body = new StringBuilder();
-            var hints = new StringBuilder(_terms);
+            var hints = new StringBuilder(Hints);
             int p = 0, t = 0, start = 0, id = 0;
             while (p < Parts.Count || t < _locks.Count)
             {
@@ -75,7 +89,8 @@ namespace SakuraTranslate.Helpers
                     from = hit.Start;
                     end = hit.End;
                     value = hit.Value.Target;
-                    note = " #专名 " + value + (hit.Value.Note.Length > 0 ? " " + hit.Value.Note : "");
+                    note = hit.Value.Note == "数值条件" ? " #数值条件 " + value + "，直接保留这个标记" :
+                        " #专名 " + value + (hit.Value.Note.Length > 0 ? " " + hit.Value.Note : "");
                 }
                 else
                 {
@@ -85,10 +100,19 @@ namespace SakuraTranslate.Helpers
                     from = part.Index;
                     end = part.End;
                     value = part.Value;
+                    if (Variable.IsMatch(value)) note = " #游戏变量，必须保留";
                 }
                 string key;
                 do { key = "⟦S" + (id++).ToString(CultureInfo.InvariantCulture) + "⟧"; } while (reserved.Contains(key));
                 _mapped.Add(key, value);
+                if (address != null)
+                {
+                    if (_separators == null) _separators = new List<KeyValuePair<string, string>>();
+                    _separators.Add(new KeyValuePair<string, string>(address, key));
+                    address = null;
+                }
+                if (name && p < Parts.Count && Parts[p].Index == end + 1 &&
+                    _source[end] == '、' && Variable.IsMatch(Parts[p].Value)) address = key;
                 body.Append(_source, start, from - start).Append(key);
                 if (hints.Length != 0) hints.Append('\n');
                 hints.Append(key).Append("->").Append(key).Append(note);
@@ -132,10 +156,21 @@ namespace SakuraTranslate.Helpers
 
         internal bool TryRestore(ref string output, out string masked)
         {
+            RuleMismatch = false;
             masked = output;
             if (!Protected) return true;
             output = TranslationHelper.RestoreQuotes(Request, output);
             if (Broken || !SameShape(Request, _expected, ref output)) return false;
+            if (_checkRules && !GameSemantics.SameRules(Request, _expected, output, RestoredParts))
+            {
+                RuleMismatch = true;
+                return false;
+            }
+            // Restore only a dropped separator between two verified, adjacent IDs.
+            // Existing punctuation and translated conjunctions take precedence.
+            if (_separators != null)
+                foreach (var pair in _separators)
+                    output = output.Replace(pair.Key + pair.Value, pair.Key + "，" + pair.Value);
             masked = output;
             if (_mapped.Count == 0) return true;
             int count = 0;
@@ -146,7 +181,13 @@ namespace SakuraTranslate.Helpers
                 ++count;
                 return restored;
             });
-            return count == _mapped.Count && SameShape(_source, Parts, ref output);
+            if (count != _mapped.Count || !SameShape(_source, Parts, ref output)) return false;
+            if (GuardedRules && !GameSemantics.SameRules(_source, Parts, output, RestoredParts))
+            {
+                RuleMismatch = true;
+                return false;
+            }
+            return true;
         }
 
         // Do not convert script identifiers, sprite names, format arguments or manually locked names.

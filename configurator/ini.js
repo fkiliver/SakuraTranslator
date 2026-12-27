@@ -1,6 +1,6 @@
 // Only patch known entries. Keep the rest of the user's XUnity configuration verbatim.
 const Ini = (() => {
-  function read(text) {
+  function read(text, manageFrameworks=false) {
     const sections = new Map();
     let active;
     for (const [index, line] of text.split(/\r\n|\n|\r/).entries()) {
@@ -8,7 +8,8 @@ const Ini = (() => {
       if (heading) {
         if (active) active.end = index;
         const name = heading[1].trim().toLowerCase();
-        if (sections.has(name) && ['service', 'general', 'sakura'].includes(name))
+        if (sections.has(name) && (['service', 'general', 'sakura'].includes(name) ||
+            manageFrameworks && name==='textframeworks'))
           throw Error('出现重复分组 [' + name + ']，请先合并后再导入。');
         active = { name, entries: new Map(), end: index + 1 };
         sections.set(name, active);
@@ -19,7 +20,9 @@ const Ini = (() => {
         const key = match[2].toLowerCase();
         if (active.entries.has(key) && (active.name === 'sakura' ||
             (active.name === 'general' && ['language','fromlanguage'].includes(key)) ||
-            (active.name === 'service' && key === 'endpoint')))
+            (active.name === 'service' && key === 'endpoint') ||
+            (manageFrameworks && active.name==='textframeworks' &&
+              Object.keys(frameworks('core').TextFrameworks).some(k=>k.toLowerCase()===key))))
           throw Error('同一分组中多次设置了 ' + match[2] + '，请先合并再导入。');
         active.entries.set(key, { index, prefix: match[1], value: match[3].trim() });
       }
@@ -30,7 +33,7 @@ const Ini = (() => {
   function merge(text, updates) {
     const eol = text.match(/\r\n|\r|\n/)?.[0] || '\r\n';
     const lines = text ? text.split(/\r\n|\n|\r/) : [];
-    const sections = read(text);
+    const sections = read(text,!!updates.TextFrameworks);
     const insertions = [];
     for (const [name, values] of Object.entries(updates)) {
       const block = sections.get(name.toLowerCase());
@@ -95,6 +98,48 @@ const Ini = (() => {
     const labels=keepLabels(JSON.stringify(entries));
     return labels.length ? JSON.stringify(labels) : '';
   }
-  return { read, merge, decode, endpointHint, switchProtocol, keepLabels, keepJson, menuExamples };
+  function frameworks(mode) {
+    if (mode==='preserve') return {};
+    if (!['core','text','imgui'].includes(mode)) throw Error('未知的文字组件预设。');
+    return {TextFrameworks:{
+      EnableUGUI:'True', EnableUIElements:'True', EnableNGUI:'True', EnableTextMeshPro:'True',
+      EnableFairyGUI:'True', EnableTextMesh:mode==='core'?'False':'True', EnableIMGUI:mode==='imgui'?'True':'False'
+    }};
+  }
+  const buttonExamples = {
+    'StartButton|StartImage':'开始游戏', 'ContinueButton|ContinueImage':'继续游戏',
+    'ContinueButton|ContinueNoImage':'暂无存档', 'OptionButton|OptionImage':'设置', 'EndButton|EndImage':'退出游戏'
+  };
+  function buttonLines(raw) {
+    let map;
+    try { map=JSON.parse(raw || '{}'); } catch { /* diagnosed below */ }
+    if (!map || typeof map!=='object' || Array.isArray(map) ||
+        [...raw.matchAll(/"(?:[^"\\]|\\.)*"\s*:/g)].length!==Object.keys(map).length)
+      throw Error('图片按钮映射格式有误或包含重复条目。');
+    const rows=Object.entries(map);
+    if (rows.length>64) throw Error('图片按钮映射最多 64 条。');
+    return rows.map(([key,label])=>{
+      const names=key.split('|');
+      if (names.length!==2 || typeof label!=='string' || label.length>40 ||
+          [...names,label].some(v=>!v || v!==v.trim() || v.length>96 || /[\x00-\x1f<>|=]/.test(v)))
+        throw Error('请按“按钮名|图片名=中文”填写，标签最多 40 个字符。');
+      return key+'='+label;
+    }).join('\n');
+  }
+  function buttonJson(lines,example=false) {
+    const rules=Object.create(null);
+    for (const row of lines.split(/\r\n?|\n/)) {
+      if (!row.trim()) continue;
+      const split=row.indexOf('=');
+      if (split<1) throw Error('请按“按钮名|图片名=中文”填写图片按钮映射。');
+      const key=row.slice(0,split).split('|').map(s=>s.trim()).join('|');
+      if (key in rules) throw Error('同一图片按钮只能设置一个标签。');
+      rules[key]=row.slice(split+1).trim();
+    }
+    const raw=JSON.stringify(example ? {...buttonExamples,...rules} : rules);
+    buttonLines(raw);
+    return raw==='{}'?'':raw;
+  }
+  return { frameworks, buttonLines, buttonJson, read, merge, decode, endpointHint, switchProtocol, keepLabels, keepJson, menuExamples };
 })();
 if (typeof module !== 'undefined') module.exports = Ini;

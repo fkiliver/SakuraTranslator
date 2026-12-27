@@ -23,6 +23,7 @@ from .library import scan
 from .local_profile import LocalProfile
 from .packages import resources
 from .picker import choose_game
+from .policy import Compatibility, Strategy
 from .probe import Probe
 from .settings import decode
 
@@ -79,24 +80,6 @@ class ReviewChanges(Ticket):
     exported: bool = False
 
 
-class Strategy(Form):
-    """Deliberate allowlist. Provider, host, key, raw INI and service options never enter the database."""
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-    HistoryMode: Literal["Dialogue", "Smart", "Story"]
-    HistorySize: int = Field(ge=0, le=10)
-    HistoryChars: int = Field(ge=16, le=32768)
-    HistoryTimeoutSeconds: int = Field(ge=1, le=3600)
-    ProtectGameText: bool
-    FixDegeneration: bool
-    EnableShortDelay: bool
-    DisableSpamChecks: bool
-    Debug: bool
-    KeepOriginal: list[str]
-    DictMode: Literal["None", "MatchOriginalText", "Full"]
-    Dict: dict[str, str | list[str]]
-
-
 class StrategySave(Ticket):
     rev: int = Field(ge=0)
     options: Strategy
@@ -104,6 +87,7 @@ class StrategySave(Ticket):
 
 class Prepare(Ticket):
     settings: dict[str, str]
+    compatibility: Compatibility = "preserve"
 
 
 class Session:
@@ -197,7 +181,7 @@ class Session:
         if self.selection != body.ticket or not self.plan:
             raise HTTPException(409, "所选游戏已改变，请重新选择。")
         self.approval = None
-        changes = self.plan.prepare(body.settings)
+        changes = self.plan.prepare(body.settings, body.compatibility)
         if changes:
             self.approval = secrets.token_hex(16)
         return {
@@ -271,7 +255,7 @@ class Session:
             raise HTTPException(409, "当前工程已切换，请重新选择游戏。")
         key = self.project["id"]
         if isinstance(body, StrategySave):
-            result = projects.strategy(key, rev=body.rev, options=body.options.model_dump())
+            result = projects.strategy(key, rev=body.rev, options=body.options.model_dump(exclude_unset=True))
             self.project = result["project"]
             return result
         result = projects.strategy(key)

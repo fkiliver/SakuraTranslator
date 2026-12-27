@@ -69,9 +69,13 @@ const Inspection = (() => {
     const blank = s => s.split(split).map(line => line.trim() ? '1' : '0').join('');
     if (left.length !== right.length || left.some((c,i) => c !== right[i]) ||
         (split.test(source) && blank(source) !== blank(text))) errors.push('占位符、标签或换行变化');
-    if (text === source && src.plain.trim()) hints.push('原译相同');
-    else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(dst.plain)) hints.push('残留假名');
+    if (text === source) {
+      if (src.plain.trim() && !syntax.languageSelector(src)) hints.push('原译相同');
+    } else if (/[ぁ-ゖァ-ヺｦ-ﾟ]/.test(dst.plain)) hints.push('残留假名');
     if (text.trim() && syntax.numbersChanged(src,dst)) hints.push('数字或百分比变化');
+    if (text.trim() && syntax.meaningChanged(src,dst)) hints.push('数值条件变化');
+    const name=text.trim() && syntax.nameChanged(src,dst,lookup);
+    if (name) hints.push('专名或语言标签变化 · '+name);
     if (text.trim() && syntax.quotesChanged(src,dst)) hints.push('对白引号变化');
     const missing = syntax.missed(src,dst,lookup);
     if (!missing && syntax.addressMoved(src,dst,lookup)) hints.push('句首称呼需核对');
@@ -89,7 +93,7 @@ const Inspection = (() => {
     return text.replace(/\r\n|\n|\r/g, () => separators[i++] || '\n');
   }
   // An old patch may belong to a different game version. Do not add keys absent from the current cache.
-  function planPatch(rows,previous) {
+  function planPatch(rows,previous,lookup) {
     const bySource = new Map(rows.map(row => [row.source,row]));
     const changes = [];
     let skipped = previous.skipped, missing = 0, edited = 0, same = 0;
@@ -99,7 +103,9 @@ const Inspection = (() => {
       const text = restoreLines(row.source,entry.text);
       if (row.text === text) { same++; continue; }
       if (row.original !== row.text) { edited++; continue; }
-      if (audit(row.source,text).errors.length) { skipped++; continue; }
+      const left=syntax.scan(row.source), right=syntax.scan(text,left);
+      if (audit(row.source,text).errors.length || syntax.nameChanged(left,right,lookup) ||
+          syntax.meaningChanged(left,right,true)) { skipped++; continue; }
       changes.push({row,text});
     }
     return {changes,skipped,missing,edited,same};
@@ -149,6 +155,14 @@ const Inspection = (() => {
       '返回内容不符合接口格式','要求非流式的有效译文。检查是否混入思考标签、响应字段缺失或模板不匹配。'],
     [/Sakura:.*(?:truncated or empty|token budget)/i,
       '译文截断或为空','适当提高输出上限，先试一条短句，并确认模型没有输出思考过程。'],
+    [/Sakura:\s*Numeric rule mismatch/i,
+      '数值条件校验失败','译文未写入。核对上下限是否含等号、区间和比例的顺序、百分比与正负号。可以开启重试或使用校对补丁。'],
+    [/Sakura:\s*Image button labels (?:unavailable|disabled|invalid)/i,
+      '图片按钮映射未启用','检查是否为 Mono，确认映射格式、UGUI 和系统中文字体。普通文字翻译仍可继续。'],
+    [/Sakura:\s*Image button labels applied/i,
+      '已显示图片按钮标签','已匹配指定的 UGUI 按钮和图片。标签在游戏本地显示，不产生模型请求。','info'],
+    [/XUnity\.AutoTranslator.*Could not hook .*TMP_Text_SetCharArray/i,
+      'TMP 部分重载未能挂接','单个重载失败仍可能翻译其他 TMP 文字。对照对白和缓存判断，图片菜单可在翻译策略里配置本地标签。','info'],
     [/Sakura:\s*Game text mismatch/i,
       '保护规则拦截了译文','模型改变了标签、占位符或换行。可启用异常重试，必要时手工校对这句。'],
     [/Sakura:.*history requires/i,

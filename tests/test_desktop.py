@@ -193,6 +193,43 @@ class Games(unittest.TestCase):
         self.assertFalse((self.root / app.config).exists())
         self.assertTrue(other.exists())
 
+    def test_component_profiles_and_button_labels_follow_install_undo(self):
+        game = loaded(self.root)
+        raw = b"[General]\nLanguage=fr\n[TextFrameworks]\nEnableTextMesh=False\nCustom=1\n"
+        write(self.root / game.config, raw)
+        before = snapshot(self.root)
+        labels = '{"StartButton|StartImage":"开始游戏"}'
+        options = dict(CONFIG, ImageButtonLabels=labels)
+        self.assertIn("EnableTextMesh=False", decode(merge(raw, options)))
+        self.assertNotIn("EnableIMGUI", decode(merge(raw, options)))
+        job = self.plan()
+        job.prepare(options, "text")
+        self.assertEqual(before, snapshot(self.root))
+        job.apply()
+        ini = decode(game.ini())
+        for line in ("EnableTextMesh=True", "EnableIMGUI=False", "EnableTextMeshPro=True",
+                     "EnableFairyGUI=True", "Custom=1", "ImageButtonLabels=" + labels):
+            self.assertIn(line, ini)
+        self.assertFalse(self.plan().prepare(options, "text"))
+        self.assertIn("EnableIMGUI=True", decode(merge(game.ini(), options, "imgui")))
+        job.undo()
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_image_rules_and_component_overrides_cannot_spill_into_other_settings(self):
+        game = loaded(self.root, il=True)
+        untouched = snapshot(self.root)
+        with self.assertRaisesRegex(ValueError, "Mono"):
+            self.plan().prepare(dict(CONFIG, ImageButtonLabels='{"A|B":"开始"}'), "imgui")
+        self.assertEqual(snapshot(self.root), untouched)
+        for invalid in ('{"a":"标签"}', '{"|B":"空"}', '{"A|B":"a","A|B":"b"}',
+                        '{"A|B":"<color=x>"}', '[]', '{"A|B":null}', '{"A|B":"x\\nnew"}'):
+            with self.assertRaises(ValueError):
+                merge(game.ini(), dict(CONFIG, ImageButtonLabels=invalid))
+        with self.assertRaises(ValueError):
+            merge(b"[TextFrameworks]\nEnableUGUI=True\nenableugui=False", CONFIG, "core")
+        with self.assertRaises(ValueError):
+            merge(game.ini(), CONFIG, "untrusted")
+
     def test_recheck_before_applying_and_undoing(self):
         app = loaded(self.root)
         action = self.plan()

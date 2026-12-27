@@ -21,14 +21,15 @@ const TermReview = (() => {
   }
   function aligned(left,right) {
     return !right.broken && left.controls.length===right.controls.length &&
-      left.controls.every((c,i)=>c===right.controls[i]) && !syntax.numbersChanged(left,right);
+      left.controls.every((c,i)=>c===right.controls[i]) && !syntax.numbersChanged(left,right) &&
+      !syntax.meaningChanged(left,right) && !syntax.nameChanged(left,right);
   }
   function collector(dict) {
     const known=new Set(Object.keys(dict).map(key)), index=new Map();
     let seen=0;
     function add(source,text,number) {
       seen++;
-      if (!syntax.japanese.test(source) || !/[ァ-ヺｦ-ﾟ「『“【：:]/.test(source)) return;
+      if (!syntax.japanese.test(source) || !/[ァ-ヺｦ-ﾟ「『“【：:（(]/.test(source)) return;
       const left=syntax.scan(source);
       if (left.broken) return;
       const lines=left.plain.split(/\r\n?|\n/);
@@ -41,8 +42,8 @@ const TermReview = (() => {
         return (translated[i]||'').trim();
       }
       for (const [i,raw] of lines.entries()) {
-        const line=raw.trim(), name=speaker(line);
-        function record(word,isSpeaker,pos) {
+        const line=raw.trim(), name=speaker(line), annotated=syntax.nameLabel(line);
+        function record(word,isSpeaker,pos,alias) {
           const term=key(word);
           if (menu.has(term) || !syntax.japanese.test(term) || !simple(term) ||
               (!isSpeaker && (term.length<2 || /^[ァィゥェォッャュョヮンー]+$/u.test(term)))) return;
@@ -58,12 +59,18 @@ const TermReview = (() => {
             item.row=number??seen;
           }
           if (isSpeaker) item.speaker=true;
-          // A translation is evidence only if it also occupies the speaker slot
-          // or the entire line. Never guess from nearby words in a sentence.
-          if (!isSpeaker && line!==word) return;
-          const target=isSpeaker?speaker(parallel(i)):parallel(i);
+          // An annotated name is safe to align only when the exact same alias is present.
+          if (alias) item.annotated=true;
+          if (!isSpeaker && !alias && line!==word) return;
+          const pair=alias && syntax.nameLabel(parallel(i));
+          const target=alias ? (pair?.alias===alias ? pair.name : '') :
+            isSpeaker ? speaker(parallel(i)) : parallel(i);
           if (!simple(target) || /[ぁ-ゖァ-ヺｦ-ﾟ]/.test(target) || key(target)===term) return;
           item.choices.set(target,(item.choices.get(target)||0)+1);
+        }
+        if (annotated && simple(annotated.name)) {
+          record(annotated.name,false,0,annotated.alias);
+          continue;
         }
         if (name) record(name,true,0);
         const start=name ? line.indexOf(name)+name.length : 0;
@@ -74,11 +81,11 @@ const TermReview = (() => {
       const items=[];
       let existing=0;
       for (const item of index.values()) {
-        if (!item.speaker && item.count<2) continue;
+        if (!item.speaker && !item.annotated && item.count<2) continue;
         if (known.has(item.source)) { existing++; continue; }
         const choices=[...item.choices].sort((a,b)=>b[1]-a[1]);
         const {source,count,speaker,example,row}=item;
-        items.push({source,count,speaker,example,row,choices,target:choices.length===1?choices[0][0]:''});
+        items.push({source,count,speaker,example,row,choices,...(item.annotated?{annotated:true}:{}),target:choices.length===1?choices[0][0]:''});
       }
       items.sort((a,b)=>Number(b.choices.length>1)-Number(a.choices.length>1) ||
         Number(b.speaker)-Number(a.speaker) || b.count-a.count || a.row-b.row);
@@ -181,7 +188,7 @@ const TermReview = (() => {
     } catch (error) { dialog.close(); throw error; }
     const {items,existing}=scanner.finish();
     note.textContent=origin+' · '+parsed+' 条原文，找到 '+items.length+' 个候选，已跳过 '+existing+' 个已有词条。';
-    const guide=make('p','trGuide','只读取可见的说话人和重复片假名。改译名会自动勾选，默认仅作提示。确认前请核对同名角色和语境。');
+    const guide=make('p','trGuide','读取说话人、重复片假名和带英文别名的独立词条。改译名会自动勾选，默认仅作提示。确认前请核对同名角色和语境。');
     const bar=make('div','trBar'), search=make('input'), filter=make('select');
     search.type='search';
     search.placeholder='搜索原名或译名';
@@ -189,7 +196,7 @@ const TermReview = (() => {
     filter.setAttribute('aria-label','候选类型');
     const categories=[
       ['全部候选',()=>true],['说话人',i=>i.speaker],
-      ['高频片假名',i=>!i.speaker],['译名冲突',i=>i.choices.length>1]
+      ['英文别名',i=>i.annotated],['高频片假名',i=>!i.speaker && !i.annotated],['译名冲突',i=>i.choices.length>1]
     ];
     for (const [title,accept] of categories) filter.add(new Option(title+' · '+items.filter(accept).length));
     bar.append(search,filter);
@@ -219,7 +226,7 @@ const TermReview = (() => {
         tick.type='checkbox';
         tick.checked=selected.has(item);
         tick.setAttribute('aria-label','选用 '+item.source);
-        const title=make('b','',item.source), meta=make('small','',(item.speaker?'说话人':'片假名')+' · '+item.count+' 条 · 第 '+item.row+' 条');
+        const title=make('b','',item.source), meta=make('small','',(item.speaker?'说话人':item.annotated?'英文别名':'片假名')+' · '+item.count+' 条 · 第 '+item.row+' 条');
         details.append(title,meta,make('div','trExample',item.example));
         const edit=make('input','trTarget'), label=make('label','trLock'), pin=make('input');
         edit.value=item.target;
