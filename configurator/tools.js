@@ -1,10 +1,12 @@
 'use strict';
 
-(() => {
+const GameReview = (() => {
   const $ = id => document.getElementById(id);
   const hero = document.querySelector('.hero'), title = hero.querySelector('h1'), caption = hero.querySelector('p');
   const modes = {
-    config:['翻译配置助手','导入游戏的 INI 配置，调整模型和翻译方式。','所有编辑都在本机完成，导出时保留其他配置。'],
+    game:['接入 Unity 游戏','选择游戏目录，自动匹配运行环境和插件。','预览文件变化后确认安装，原有配置会先备份。'],
+    connection:['模型接口','设置模型地址、提示词模板和采样参数。','可导入现有 INI 或与 RPGMaker 共用模型预设。'],
+    config:['策略与词表','选择剧情上下文、保护控制符和锁定译名。','导出配置时保留其他插件设置。'],
     proof:['译文校对','检查游戏缓存中的原文和译文。','只导出改动过的条目，保留原有翻译文件。'],
     logs:['日志诊断','从启动和翻译记录中定位问题。','在本机整理检查建议，分享摘要时无需附上原文。']
   };
@@ -14,17 +16,20 @@
     for (const button of document.querySelectorAll('[data-mode]')) {
       const mode = button.dataset.mode;
       button.setAttribute('aria-pressed', mode === name);
-      $(mode).hidden = $(mode+'Tools').hidden = mode !== name;
+      $(mode).hidden = mode !== name;
+      if ($(mode+'Tools')) $(mode+'Tools').hidden = mode !== name;
     }
+    $('configTools').hidden = !['config','connection'].includes(name);
     title.textContent = modes[name][0];
     caption.replaceChildren(modes[name][1],document.createElement('br'),modes[name][2]);
-    if (name === 'config') update();
+    if (name === 'config' || name === 'connection') update();
     else {
       notice('');
       if (name === 'proof') refreshDictionary();
     }
   }
   document.querySelectorAll('[data-mode]').forEach(btn => btn.onclick = () => switchMode(btn.dataset.mode));
+  switchMode('connection');
   $('backToConfig').onclick = () => switchMode('config');
 
   function bindFile(inputId, openIds, mode, load) {
@@ -74,9 +79,10 @@
     for (const row of rows) check(row);
     if (rows.length) { page = 0; render(); }
   }
-  function loadCache(text,sample) {
+  function loadCache(text,sample,gameName='') {
     const parsed = Inspection.parseCache(text);
     if (unsaved && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
+    if (gameName) switchMode('proof');
     rows = parsed.rows;
     skipped = parsed.skipped;
     demo = sample;
@@ -87,7 +93,7 @@
     $('cacheFilter').value = 'all';
     $('proofIntro').hidden = true;
     $('proofTable').hidden = false;
-    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : '本地译文';
+    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : gameName ? gameName+' · 译文缓存' : '本地译文';
     notice(termError);
     render();
   }
@@ -202,6 +208,23 @@
       notice('已合并 ' + plan.changes.length + ' 条。可逐条还原。请保留旧补丁备份。');
     } catch (e) { notice('合并失败。' + e.message); }
   };
+  $('fixNames').onclick=async()=>{
+    const current=()=>JSON.parse(glossaryJson() || '{}');
+    const source=rows;
+    try {
+      await TermReview.reviewNames(source,current,items=>{
+        if (source!==rows || active!=='proof' || items.some(i=>i.row.text!==i.before))
+          throw Error('当前文件发生变化，请重新检查。');
+        if (items.some(i=>Inspection.audit(i.source,i.after,lookup,lineLimit).errors.length))
+          throw Error('存在不安全的格式，请先逐条核对。');
+        for (const item of items) { item.row.text=item.after;check(item.row); }
+        unsaved=true;
+        $('cacheFilter').value='edited';$('cacheSearch').value='';
+        page=0;render();
+        notice('已统一 '+items.length+' 条说话人。可逐条还原，导出补丁后生效。');
+      });
+    } catch(e) { notice(e.message); }
+  };
   $('discoverTerms').onclick = async () => {
     const current=()=>JSON.parse(glossaryJson() || '{}');
     const source=rows;
@@ -294,5 +317,25 @@
   $('logSave').onclick = () => {
     download('Sakura-diagnostics.txt',Inspection.summary(diagnostics));
     notice('已导出问题类别、次数、行号和排查建议，不含原始日志。');
+  };
+  return {
+    canSwitch:()=>!unsaved || confirm('有尚未导出的校对修改。切换游戏会清空当前校对和日志，继续吗？'),
+    clear() {
+      rows=[];unsaved=false;diagnostics=null;
+      changed=alerts=blocked=page=skipped=0;
+      $('proofIntro').hidden=$('logIntro').hidden=false;
+      $('proofTable').hidden=$('logResult').hidden=true;
+      $('cacheSave').disabled=$('logSave').disabled=true;
+      for (const id of ['cacheRows','findings','evidence']) $(id).replaceChildren();
+    },
+    open(kind,doc) {
+      if (kind==='cache') {
+        loadCache(doc.text,false,doc.game);
+      } else {
+        switchMode('logs');
+        loadLog(doc.text,false);
+        $('logTitle').textContent=doc.game+' · '+$('logTitle').textContent;
+      }
+    }
   };
 })();

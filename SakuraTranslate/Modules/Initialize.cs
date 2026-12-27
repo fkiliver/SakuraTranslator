@@ -113,9 +113,11 @@ namespace SakuraTranslate
                 size = 0;
                 XuaLogger.AutoTranslator.Warn("Sakura: history requires GalTransl 3/4 or Sakura 2.");
             }
+            string historyMode = Setting("HistoryMode", "Dialogue");
+            bool story = string.Equals(historyMode, "Story", StringComparison.OrdinalIgnoreCase);
             _dialogue = new DialogueHistory(size, Number("HistoryChars", 1024, 16, 32768),
                 Number("HistoryTimeoutSeconds", 120, 1, 3600),
-                string.Equals(Setting("HistoryMode", "Dialogue"), "Smart", StringComparison.OrdinalIgnoreCase));
+                story || string.Equals(historyMode, "Smart", StringComparison.OrdinalIgnoreCase), story, _dict);
             _traditionalChinese = Flag("TraditionalChinese");
             if (_traditionalChinese && Environment.OSVersion.Platform != PlatformID.Win32NT)
             {

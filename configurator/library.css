@@ -1,0 +1,16 @@
+#gameLibrary{--lib-surface:#fff;--lib-edge:#e0e4eb;--lib-text:#21283c;--lib-tint:#fbecf1;--lib-sub:#66687a;--lib-id:#95305d;width:min(630px,94vw);max-width:96vw;max-height:91dvh;border:1px solid var(--lib-edge);border-radius:20px;padding:24px;background:var(--lib-surface);color:var(--lib-text);overflow:auto;box-shadow:0 16px 64px #10111c44}
+#gameLibrary::backdrop{background:#121427a6;backdrop-filter:blur(3px)}
+#gameLibrary .libHead,#gameLibrary .libBar,#gameLibrary .libFoot,#libList button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#gameLibrary .libBar,#gameLibrary .libFoot{flex-wrap:wrap}
+#gameLibrary h2{font-size:21px;margin:0}
+#gameLibrary p{color:var(--lib-sub);font-size:13px;line-height:1.6;margin:12px 0 16px;overflow-wrap:anywhere}
+#libSearch{flex:1 1 220px;min-width:0;margin:0;padding:10px 14px;line-height:1.4;border:1px solid var(--lib-edge);border-radius:10px;color:var(--lib-text);background:var(--lib-surface)}
+#gameLibrary #libCount{color:var(--lib-id);margin:14px 0;font-weight:600}
+#libList{max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+#libList button{text-align:left;width:100%;background:transparent;color:var(--lib-text);padding:14px 12px;border:none;border-top:1px solid var(--lib-edge);border-radius:0;line-height:1.5;white-space:normal}
+#libList span{overflow-wrap:anywhere}
+#libList button:hover,#libList button:focus-visible{background:var(--lib-tint)}
+#libList small{display:block;font-size:12px;font-weight:400;color:var(--lib-sub)}
+#libList b{flex:none;background:var(--lib-tint);color:var(--lib-id);border-radius:8px;padding:4px 10px;font-size:12px}
+#gameLibrary .libFoot{padding-top:14px;border-top:1px solid var(--lib-edge)}
+@media(max-width:540px){#gameLibrary{padding:18px}#gameLibrary .libBar{gap:8px}#libSearch{flex-basis:100%}}

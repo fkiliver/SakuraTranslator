@@ -8,11 +8,15 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tools.css">
 <link rel="stylesheet" href="term-review.css">
+<link rel="stylesheet" href="library.css">
+<script src="library.js" defer></script>
+<link rel="stylesheet" href="desktop.css">
 <script defer src="game-text.js"></script>
 <script defer src="term-review.js"></script>
 <script defer src="ini.js"></script><script defer src="inspection.js"></script>
 <script defer src="model-profile.js"></script>
 <script defer src="app.js"></script><script defer src="tools.js"></script>
+<script defer src="desktop.js"></script>
 </head>
 <body>
 <header><div class="wrap row">
@@ -21,10 +25,13 @@
     <use href="#petal"/><use href="#petal" transform="rotate(72 24 24)"/><use href="#petal" transform="rotate(144 24 24)"/><use href="#petal" transform="rotate(216 24 24)"/><use href="#petal" transform="rotate(288 24 24)"/>
   </svg>Sakura <span>Translator</span></div>
   <nav id="modes" aria-label="工作区">
-    <button data-mode="config" aria-pressed="true">配置助手</button>
+    <button data-mode="game" hidden aria-pressed="false">游戏接入</button>
+    <button data-mode="connection" aria-pressed="true">模型接口</button>
+    <button data-mode="config" aria-pressed="false">策略与词表</button>
     <button data-mode="proof" aria-pressed="false">译文校对</button>
     <button data-mode="logs" aria-pressed="false">日志诊断</button>
   </nav>
+  <div class="actions" id="gameTools" hidden><span class="localStatus">本机助手</span></div>
   <div class="actions" id="configTools">
     <input id="file" type="file" accept=".ini,.txt" hidden>
     <button id="open"><svg viewBox="0 0 24 24"><path d="M3 18v-12h7l2 2h9v3M6 12h16l-3 7H3z"/></svg>导入 INI</button>
@@ -48,51 +55,112 @@
   <p>导入游戏的 INI 配置，调整模型和翻译方式。<br>所有编辑都在本机完成，导出时保留其他配置。</p>
 </section>
 <div id="notice" role="status" hidden></div>
-<div class="grid" id="config">
+<section id="game" hidden>
+  <div class="grid">
+    <section class="card onboarding">
+      <div class="step"><span>1</span><div><h2>选择游戏目录</h2>
+        <p id="gameStatus" role="status">选择包含游戏 EXE 和同名 _Data 文件夹的目录。</p>
+        <div class="actions"><button class="primary" id="selectGame"><svg viewBox="0 0 24 24"><path d="M3 18v-12h7l2 2h9v3M6 12h16l-3 7H3z"/></svg>选择游戏目录</button><button id="libraryOpen" type="button">扫描游戏库</button></div>
+        <div id="gameInfo" hidden>
+          <h3 id="gameTitle"></h3><dl id="gameFacts"></dl>
+          <p id="bootstrapWarning" role="status" hidden></p>
+          <div id="gameOutputs" hidden>
+            <div class="actions"><button id="readGameCache">校对该游戏译文</button><button id="readGameLog">诊断该游戏日志</button></div>
+            <p class="tip" id="readStatus" role="status">点击后读取默认位置的文件，仅在本机分析。</p>
+          </div>
+        </div>
+      </div></div>
+      <div class="step"><span>2</span><div><h2>连接翻译模型</h2>
+        <p id="gameModel"></p>
+        <div class="actions"><button id="toModel">配置模型接口</button><button id="gameTest">测试连接</button></div>
+        <p class="tip" id="gameProbe" role="status"></p>
+        <label class="reuse"><input type="checkbox" id="reuseModel">切换游戏时沿用当前模型和推理参数</label>
+      </div></div>
+      <div class="step"><span>3</span><div><h2>安装并接入翻译</h2>
+        <p id="planHint">请先关闭游戏。识别完成后，可预览将要安装的组件和配置。</p>
+        <div class="actions"><button id="prepare" class="primary" disabled>准备安装</button><button id="toPolicy">调整翻译策略</button></div>
+      </div></div>
+    </section>
+    <aside class="card deployment">
+      <h2 id="planTitle">安装预览</h2>
+      <p id="planText">助手按运行环境选择插件，现有加载器会优先保留。确认前不会修改游戏。</p>
+      <div id="packages"></div>
+      <div id="installSummary" hidden></div>
+      <details id="fileChanges" hidden><summary id="changesSummary">查看变更文件</summary><ul id="changes"></ul></details>
+      <button id="applyGame" hidden class="primary">确认安装</button>
+      <p id="deployStatus" role="status"></p>
+      <button id="undoGame" hidden>撤销本次安装</button>
+      <div class="installTips"><h3>接入后怎样验证？</h3>
+      <p>自行启动游戏，找一句没有翻译过的日文对白。模型端能收到请求且游戏显示中文，就说明接入成功。旧译文会优先使用本地缓存。</p></div>
+    </aside>
+  </div>
+</section>
+<section id="connection" class="grid" hidden>
   <section class="settings card">
-    <nav aria-label="配置分组">
-      <button data-tab="model" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5zm-9 10 9 5 9-5M3 17l9 5 9-5"/></svg>模型连接</button>
-      <button data-tab="policy" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h8m5 0h5M3 17h3m5 0h10"/><circle cx="13" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>翻译策略</button>
-      <button data-tab="terms" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>术语表</button>
-    </nav>
-    <form id="editor">
-      <div id="model" class="pane">
-        <div class="two">
-          <label>安装方式<select id="loader"><option value="AutoTranslatorConfig.ini">BepInEx</option><option value="Config.ini">ReiPatcher</option></select></label>
+    <div id="model" class="pane">
+      <div class="row pageHead"><h2>连接设置</h2><button id="quickSakura" type="button">填入 Sakura 14B 参数</button></div>
+      <div class="two">
           <label>提示词模板<select id="profile">
           <optgroup label="GalTransl"><option value="GalTransl:4">GalTransl v4 · 4B</option><option value="GalTransl:3.8">GalTransl v3.8</option><option value="GalTransl:3.7">GalTransl v3.7</option><option value="GalTransl:3">GalTransl v3</option><option value="GalTransl:2.6">GalTransl v2.6</option></optgroup>
           <optgroup label="Sakura"><option value="Sakura:2.0beta1">Sakura 2.0 beta 1</option><option value="Sakura:1.0">Sakura 1.0</option><option value="Sakura:0.10">Sakura 0.10</option><option value="Sakura:0.9">Sakura 0.9</option></optgroup></select></label>
-        </div>
-        <label>模型服务地址<input id="Endpoint" type="url" value="http://127.0.0.1:8080/v1/chat/completions" required spellcheck="false"></label>
-        <div class="two">
           <label>接口协议<select id="ApiProtocol"><option value="ChatCompletions">Chat Completions</option><option value="Responses">Responses</option></select></label>
-          <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
-        </div>
+      </div>
+        <label>服务地址 · 支持 /v1 或完整接口<input id="Endpoint" type="url" value="http://127.0.0.1:8080/v1/chat/completions" required spellcheck="false"></label>
         <p class="hint" id="protocolNote" hidden>仅用于支持 Responses 的模型服务。使用非流式请求并设置 store=false，输出上限包含推理用量。温度和 Top P 设置会保留，不随请求发送。</p>
+      <div class="modelLookup">
+          <label>模型 ID <small>ApiModel</small><input id="ApiModel" value="galtransl" required spellcheck="false"></label>
+        <button id="modelList" type="button" hidden>读取模型列表</button>
+      </div>
+      <label id="modelPick" hidden>可用模型<select id="modelOptions" data-local></select></label>
         <p class="hint">填写服务端 <code>/v1/models</code> 返回的 ID 或启动时指定的别名。切换模板不会加载模型。</p>
         <label class="toggle"><span>启用 API 密钥<small>从游戏进程的 SAKURA_API_KEY 环境变量读取</small></span><input id="UseApiKey" type="checkbox"></label>
-        <label class="toggle"><span>输出繁体中文<small>使用 Windows 系统转换，仅影响新译文</small></span><input id="TraditionalChinese" type="checkbox"></label>
+      <div id="probePanel" hidden>
+        <label id="keyRow" hidden>本次测试密钥<input data-local id="probeKey" type="password" autocomplete="off" placeholder="仅用于本次列表查询和试译，不写入游戏"></label>
+        <div class="actions"><button id="testConnection" type="button" class="primary">测试连接</button><p id="probeResult" role="status">只发送「こんにちは」，不附带游戏文本。</p></div>
+      </div>
+<div id="defaultModel" hidden>
+  <div class="actions"><button type="button" id="setDefault">设为本机默认</button><button type="button" id="clearDefault" hidden>清除默认</button></div>
+  <p id="defaultNote" role="status"></p>
+</div>
         <details class="portable"><summary>与 RPGMaker 工作台共用模型预设</summary>
-          <p>保存标准接口地址、协议、模型 ID 和模板。请单独配置密钥和词表。</p>
+          <p>保存标准接口地址、协议、模型 ID、模板及采样参数。密钥、词表和游戏内容不会导出。</p>
           <input type="file" accept=".json" id="modelFile" hidden>
           <div class="two"><button type="button" id="importModel">导入预设</button><button type="button" id="exportModel">导出预设</button></div>
         </details>
-      </div>
-      <div id="policy" class="pane" hidden>
-        <div class="two">
+    </div>
+  </section>
+  <aside class="card parameters">
+    <h2>推理参数</h2>
+    <div class="two">
+          <label>温度 <small>Temperature</small><input id="TemperatureOverride" placeholder="模型默认值" type="number" min="0" max="2" step="any"></label>
+          <label>核采样 <small>Top P</small><input id="TopPOverride" placeholder="模型默认值" type="number" min="0" max="1" step="any"></label>
           <label>并发请求数<input id="MaxConcurrency" type="number" min="1" max="128" value="1" required></label>
           <label>请求超时（秒）<input id="RequestTimeoutSeconds" type="number" min="1" max="120" value="60" required></label>
-          <label>对白历史（句）<input id="HistorySize" type="number" min="0" max="10" value="0" required></label>
-          <label>上文选择<select id="HistoryMode"><option value="Smart">智能剧情</option><option value="Dialogue">仅引号对白</option></select></label>
-          <label>原译合计字符上限<input id="HistoryChars" type="number" min="16" max="32768" value="1024" required></label>
-          <label>忘记上文（秒）<input id="HistoryTimeoutSeconds" type="number" min="1" max="3600" value="120" required></label>
           <label>输出长度模式<select id="MaxTokensMode"><option value="Static">固定上限</option><option value="Dynamic">按原文长度计算</option></select></label>
           <label>固定上限（tokens）<input id="StaticMaxTokens" type="number" min="1" max="1048576" value="512" required></label>
           <label>动态倍数<input id="DynamicMaxTokensMultiplier" type="number" min="0.01" max="100" step="any" value="1.5" required></label>
-          <label>温度 <small>Temperature</small><input id="TemperatureOverride" placeholder="模型默认值" type="number" min="0" max="2" step="any"></label>
-          <label>核采样 <small>Top P</small><input id="TopPOverride" placeholder="模型默认值" type="number" min="0" max="1" step="any"></label>
+    </div>
+    <p class="hint">温度和 Top P 留空时使用模板默认值。上文、控制符和菜单规则在「策略与词表」中调整。</p>
+    <button id="modelDone" class="primary" type="button">继续接入游戏 →</button>
+  </aside>
+</section>
+<div class="grid" id="config" hidden>
+  <section class="settings card">
+    <nav aria-label="配置分组">
+      <button data-tab="policy" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 7h8m5 0h5M3 17h3m5 0h10"/><circle cx="13" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>翻译策略</button>
+      <button data-tab="terms" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>术语表</button>
+    </nav>
+    <form id="editor">
+      <div id="policy" class="pane">
+          <label>安装方式<select id="loader"><option value="AutoTranslatorConfig.ini">BepInEx</option><option value="Config.ini">ReiPatcher</option></select></label>
+        <div class="row pageHead"><h2>剧情上下文</h2><button type="button" id="longStory">长剧情推荐值</button></div>
+        <div class="two">
+          <label>对白历史（句）<input id="HistorySize" type="number" min="0" max="10" value="0" required></label>
+          <label>上文选择<select id="HistoryMode"><option value="Smart">智能剧情</option><option value="Story">长剧情 · 关联回顾</option><option value="Dialogue">仅引号对白</option></select></label>
+          <label>原译合计字符上限<input id="HistoryChars" type="number" min="16" max="32768" value="1024" required></label>
+          <label>忘记上文（秒）<input id="HistoryTimeoutSeconds" type="number" min="1" max="3600" value="120" required></label>
         </div>
-        <p class="hint">Sakura 2 和 GalTransl 3 / 4 可带入已完成的上文。填 0 关闭。智能剧情会保留旁白、跳过菜单，遇章节标记清空。单并发能等到紧邻的上一句。</p>
+        <p class="hint">历史条数填 0 关闭。长剧情按同场景的说话人和专名找回早先的相关对白，保留最近的句子。支持 Sakura 2 和 GalTransl 3 / 4。</p>
         <label class="toggle"><span>保护游戏文本<small>保留反引号、嵌套调用、符号、标签和换行。纯代码不请求模型。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
         <details class="menuRules">
           <summary>保留已汉化的菜单原文</summary>
@@ -136,7 +204,7 @@
   <div id="proofTable" class="card" hidden>
     <input type="file" id="patchInput" accept=".txt" hidden>
     <div class="row toolHead"><div><h2 id="cacheTitle"></h2><p id="cacheSummary"></p></div>
-    <div class="actions"><button id="discoverTerms">提取专名</button><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
+    <div class="actions"><button id="discoverTerms">提取专名</button><button id="fixNames">统一说话人</button><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
       <select id="lineLimit" aria-label="每行参考宽度" title="设置可见文字的参考宽度"><option value="0">行宽不限</option><option value="12">每行 12 字</option><option value="18">每行 18 字</option><option value="24">每行 24 字</option><option value="32">每行 32 字</option><option value="40">每行 40 字</option></select><select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="edited">已修改</option><option value="error">格式错误</option><option value="number">数字或百分比变化</option><option value="quotes">对白引号变化</option><option value="address">句首称呼需核对</option><option value="width" disabled>超出参考行宽</option></select>
     </div></div>
     <p id="widthNote" hidden>按全角字估算，两个半角计一字。动态变量和字号不计入，原有换行保持不变。</p>
@@ -160,4 +228,16 @@
   </div>
 </section>
 </main>
+<dialog id="gameLibrary" aria-labelledby="libTitle">
+  <div class="libHead"><h2 id="libTitle">我的游戏库</h2><button type="button" id="libClose" aria-label="关闭游戏库">关闭</button></div>
+  <p id="libTip"></p>
+  <div class="libBar">
+    <input type="search" id="libSearch" aria-label="筛选游戏" placeholder="搜索游戏名称、目录或引擎">
+    <button type="button" id="libRescan">选择其他游戏库</button>
+  </div>
+  <p id="libCount" role="status"></p>
+  <div id="libList"></div>
+  <p id="libEmpty" hidden></p>
+  <div class="libFoot"><button type="button" id="libSingle">直接选择游戏目录</button><button type="button" id="libMore" hidden>显示更多</button></div>
+</dialog>
 </body></html>

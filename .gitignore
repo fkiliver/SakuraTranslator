@@ -365,3 +365,11 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Desktop assistant packaging and local dependency cache
+__pycache__/
+*.pyc
+/.venv/
+/dist/
+/packages/
+/.ruff_cache/

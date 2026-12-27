@@ -38,6 +38,37 @@ test('visible quantities ignore formatting syntax, grouping, width and order wit
 
 const review = require('../configurator/term-review.js');
 
+test('speaker corrections edit only the complete visible name, leaving all other occurrences alone',()=>{
+  const fix=review.nameFixer({'ミカ':['美嘉','','lock'],'レン':['莲','人名','lock']});
+  const examples=[
+    ['ﾐｶ「ミカを呼んだ？」','米卡「叫米卡了吗？」','美嘉「叫米卡了吗？」'],
+    ['【ミカ】「行こう」','【米卡】「出发」','【美嘉】「出发」'],
+    ['<color=#abc>ミカ</color>：朝だ。','<color=#abc>米卡</color>：早上了。','<color=#abc>美嘉</color>：早上了。'],
+    ['\\C[2]ミカ「朝。」\\C[0]\r\nレン：夜。','\\C[2]米卡「早。」\\C[0]\r\n连：晚。','\\C[2]美嘉「早。」\\C[0]\r\n莲：晚。'],
+    ['ミカ「`声("米卡")`だ」','米卡「`声("米卡")`啊」','美嘉「`声("米卡")`啊」'],
+  ];
+  for (const [source,text,expected] of examples) {
+    const out=fix(source,text);
+    assert.equal(out?.after,expected);
+    assert.equal(out.before,text);
+    assert.equal(fix(source,expected),null);
+  }
+});
+
+test('unlocked, ambiguous, inline, hidden, broken, or unaligned names are never changed',()=>{
+  const locked=['美嘉','','lock'];
+  for (const dict of [{ミカ:'美嘉'},{ミカ:locked,'ﾐｶ':['米迦','','lock']},{ミカ:locked,'ﾐｶ':'米迦'}])
+    assert.equal(review.nameFixer(dict)('ミカ「次」','米卡「下一位」'),null);
+  const fix=review.nameFixer({'ミカ':locked});
+  for (const [source,text] of [
+    ['ミカさん「次」','米卡先生「下一位」'], ['「ミカ、次だ。」','「米卡，下一位。」'],
+    ['\\N<ミカ>うん','\\N<ミカ>好的'],['ミカ「１」','米卡「٢」'],
+    ['ミカ「朝」','早上好'], ['ミカ「朝」','米卡「清晨」<think>'],
+    ['ミカ「朝」','ミカ「朝」'], ['ミカ「\\V[1]」','米卡「\\V[2]」'],
+    ['ミカ「出発」',null],['ミカ「朝。」','米卡「`坏掉」']])
+    assert.equal(fix(source,text),null,source);
+});
+
 test('merge previews compare notes and locks and preserve the current spelling by default', () => {
   const current={'ミカ':['美嘉','同伴','lock'],'商人':'商人','森':['森林',''],'鍵':'钥匙'};
   const additions={'ﾐｶ':['米卡','昵称'],'商人':['商人','店主'],'森':'森林','鍵':['钥匙','','lock'],'夜':['夜晚','时间','lock']};

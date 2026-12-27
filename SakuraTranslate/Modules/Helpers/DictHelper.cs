@@ -116,6 +116,13 @@ namespace SakuraTranslate.Helpers
             }
         }
 
+        internal List<Hit> VisibleMatches(string source)
+        {
+            var result = new List<Hit>();
+            if (!Empty) Find(source, 0, source.Length, result);
+            return result;
+        }
+
         internal List<Hit> Matches(string source, List<GameSyntax.Part> parts)
         {
             var result = new List<Hit>();

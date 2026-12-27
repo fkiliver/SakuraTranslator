@@ -14,6 +14,18 @@ test('a portable profile contains four public settings and version only', () => 
     assert.equal(preset.create({...valid,profile,protocol:'responses',endpoint:'https://example.test/v1/responses'}).profile,profile);
 });
 
+test('sampling settings round-trip including zero, default and legacy files', () => {
+  const p=preset.create({...valid,temperature:0,top_p:0.3,key:'omit'});
+  assert.deepEqual(p,{...valid,version:2,temperature:0,top_p:0.3});
+  assert.deepEqual(preset.parse(JSON.stringify(p)),p);
+  assert.deepEqual(preset.create({...valid,temperature:null,top_p:null}),{version:1,...valid});
+  assert.equal(preset.parse(JSON.stringify(preset.create({...valid,temperature:0.1}))).top_p,null);
+  for (const bad of [{temperature:'0.1'},{temperature:2.1},{top_p:-1},{top_p:3},{secret:'x'},
+    {temperature:undefined,token:'x'},{temperature:{value:1}}])
+    assert.throws(()=>preset.parse(JSON.stringify({...p,...bad})));
+  assert.throws(()=>preset.parse(JSON.stringify(p).replace('{','{"temperature":2,')));
+});
+
 test('reject ambiguous or incompatible preset data before editing settings', () => {
   const encoded = JSON.stringify({...valid,version:1});
   assert.throws(() => preset.parse(encoded.replace('{','{"version":1,')));

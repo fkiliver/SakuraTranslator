@@ -6,7 +6,7 @@ const GameSyntax = (() => {
   const resource = /(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:(?![0-9]{3}$)[a-z0-9]{3}|jpeg|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|json|asset|prefab|unity|bundle)$/i;
   const pairs = {'(':')','[':']','{':'}','<':'>'};
   const quotes = "'\"`";
-  const atom = /控制符【\d+】|⟦[SM]\d+⟧|\{\{[\w.:-]+\}\}|ZM[A-Z]Z|\{\w+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%%|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sSdDifFuxX]|%\d+/y;
+  const atom = /控制符【\d+】|⟦[SM]\d+⟧|\{\{[\w.:-]+\}\}|ZM[A-Z]Z|\{\{|\}\}|\{\w+(?:[ ]*,[ ]*-?\d+)?[ ]*(?::[^{}\r\n]+)?\}|%%|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sSdDifFuxX]|%\d+/y;
   const escape = /[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])/y;
   const call = /\$?[A-Za-z_]\w*(?:\??\.[A-Za-z_$][\w$]*)*(?=(?:\?\.)?[\[(]|`)/y;
   // Require quotes or a numeric call followed by a member. A label such as
@@ -20,7 +20,7 @@ const GameSyntax = (() => {
     String.raw`(?=(?:\?\.)?(?:[\[(][ \t]*['"\x60]|\([ \t]*[0-9]+[ \t]*\)\??\.[${local}A-Za-z_$]))`,'y');
   const member = new RegExp(String.raw`\??\.(?:[A-Za-z_$][A-Za-z0-9_$]*|${localId}(?=\??\.|[\[(]))`,'y');
   const indexKey = /[ \t]*['"\x60]/y;
-  const tag = /<\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|<#[0-9a-f]{3,8}>/iy;
+  const tag = /<\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt|a|allcaps|uppercase|lowercase|smallcaps|strikethrough|font-weight|line-indent|margin-left|margin-right|page)(?=[\s=>/])|<#[0-9a-f]{3,8}>/iy;
   const symbol = /[♡♥❤⭐💕💗💖💘💝💞💓♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽][\ufe0e\ufe0f]?/uy;
   const code = /^\s*(?:[$a-z_][\w.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[\w$]+\s*=>)/i;
   const match = (re,s,i) => { re.lastIndex=i; return re.test(s) ? re.lastIndex : 0; };
@@ -94,7 +94,7 @@ const GameSyntax = (() => {
         if (end && s[end-1]==='$' && s[end]==='{') end=balanced(s,end);
         else if (end && '[<('.includes(s[end]) && /[a-z0-9]/i.test(s[end-1])) end=balanced(s,end);
       } else if (c==='<' && match(tag,s,i)) end=balanced(s,i);
-      else if ('{%控⟦Z'.includes(c)) end=match(atom,s,i);
+      else if ('{}%控⟦Z'.includes(c)) end=match(atom,s,i);
       if (!end && (c==='$' || ((!i || !/[\w$.]/.test(s[i-1])) &&
           (/[A-Za-z_]/.test(c) || (localStart.test(c) && (!i || !localStart.test(s[i-1])))))))
       {

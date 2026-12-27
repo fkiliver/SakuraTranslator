@@ -1,0 +1,67 @@
+:root{--green:#247150}
+#game .actions,.pageHead,.modelLookup,#probePanel .actions{flex-wrap:wrap;gap:10px}
+#game .actions button,#probePanel .actions button{flex:none}
+.onboarding,.deployment,.parameters{padding:26px 28px}
+#connection .pageHead,.parameters h2,#game h2,.pageHead{margin:0 0 14px}
+#game h2,.parameters h2,.pageHead h2{font-size:18px;margin-top:0}
+.pageHead h2{margin-bottom:0}
+.pageHead button{font-size:13px;color:var(--accent);background:var(--pink);border-color:transparent;padding:8px 12px}
+.step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px;position:relative}
+.step+.step{margin-top:24px}
+.step>span{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--pink);color:var(--accent);font-size:14px;font-weight:700}
+.step:not(:last-of-type)::after{content:'';position:absolute;left:16px;top:42px;bottom:-15px;width:1px;background:#f0dbe2}
+#game .step h2{margin:2px 0 5px}
+#game p,#game dd,#game h3,#probeResult{overflow-wrap:anywhere}
+#game .step .actions,#gameInfo,#fileChanges,#applyGame,#undoGame{margin-top:12px}
+#game .step .tip,.localStatus{font-size:13px;color:var(--muted);margin-top:7px}
+.localStatus{margin:0;color:var(--green);display:inline-flex;align-items:center;gap:7px}
+.localStatus:before{content:'';border-radius:99px;background:#6bab86;width:8px;height:8px}
+#gameInfo,.installTips,#probePanel{padding:15px 17px;border-radius:12px;background:#faf8fa}
+#game h3{font-size:15px;margin:0 0 6px}
+#gameFacts{display:grid;grid-template-columns:58px minmax(0,1fr);font-size:13px;gap:6px 8px;margin:0}
+#gameFacts dd{margin:0}
+#gameFacts dt{color:var(--muted)}
+#game .deployment{min-width:0}
+#game .installTips{margin-top:20px}
+#packages>div{border-bottom:1px solid var(--line);padding-block:13px}
+#packages a{color:var(--accent);font-size:14px;font-weight:650}
+#packages p,#probeResult,#changes,#fileChanges summary{font-size:13px}
+#fileChanges{padding:0;border:none}
+#fileChanges summary{padding-block:8px;color:var(--accent);font-weight:650}
+#changes{padding:0 0 0 18px;overflow-wrap:anywhere;max-height:215px;overflow-y:auto}
+#changes li+li{margin-top:6px}
+#game #bootstrapWarning{background:#fff4e9;padding:11px 14px;color:#8b452b;border-radius:10px;margin-top:14px}
+#deployStatus:not(:empty){margin-top:16px;padding:12px 14px;border-radius:12px;color:#90414c;background:#fff3eb}
+#deployStatus.ok,#game .step .tip.ok,#probeResult.ok{color:var(--green)}
+#deployStatus.ok{background:#edf9f1}
+#modelDone,#applyGame{margin-top:18px;width:100%}
+#game .reuse{display:flex;align-items:center;gap:8px;font-size:13px;margin:9px 0 0;cursor:pointer}
+#game .reuse input{flex-shrink:0;margin:0}
+#installSummary{padding:12px 14px;border:1px solid #d8e5e6;background:#f4fbfb;border-radius:10px;white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;font-size:13px;margin:10px 0}
+#probePanel{margin:0 0 16px}
+#probeResult{flex:1 1 145px}
+.modelLookup{display:flex;align-items:flex-end;gap:12px;margin-bottom:15px}
+.modelLookup label{flex:1 1 185px;margin-bottom:0}
+#connection .parameters .two>label:last-child{grid-column:1/-1}
+#connection>*,#game .grid>*{min-width:0}
+#modes button{white-space:nowrap}
+@media(max-width:1080px){
+ header .row{flex-wrap:wrap;padding-top:14px;gap:12px}
+ #modes{width:100%;order:3;justify-content:center;gap:24px}
+ #modes button{padding:8px 4px 14px}
+}
+@media(max-width:690px){
+ #modes{gap:13px;justify-content:flex-start;overflow-x:auto}
+ #modes button{font-size:13px;padding:6px 0 12px;flex:none}
+ .onboarding,.deployment,.parameters{padding:18px}
+ .step{grid-template-columns:27px minmax(0,1fr);gap:10px}
+ .step>span{width:27px;height:27px}
+ .step:not(:last-of-type)::after{left:13px;top:34px}
+ .step .actions button{padding:10px 12px}
+ #game .step h2{margin-top:0;font-size:17px}
+ .localStatus{display:none}
+}
+@media(max-width:450px){
+ #connection .two{grid-template-columns:minmax(0,1fr)}
+ .pageHead{align-items:start}
+}

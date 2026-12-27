@@ -1,6 +1,8 @@
 'use strict';
 const byId = id => document.getElementById(id);
-const fields = [...document.querySelectorAll('#editor [id]')].filter(el =>
+for (const el of document.querySelectorAll('#connection input:not([data-local]),#connection select:not([data-local])'))
+  el.setAttribute('form','editor');
+const fields = [...document.querySelectorAll('#editor [id], #connection [id]:not([data-local])')].filter(el =>
   el.matches('input:not([type=file]),select') && !['profile','loader'].includes(el.id));
 let original = '';
 let fileName = '';
@@ -12,7 +14,7 @@ const notice = text => {
 };
 
 function changeTab(tab) {
-  document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== tab);
+  document.querySelectorAll('#editor .pane').forEach(p => p.hidden = p.id !== tab);
   document.querySelectorAll('[data-tab]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.tab === tab));
 }
 document.querySelectorAll('[data-tab]').forEach(btn => btn.onclick = () => changeTab(btn.dataset.tab));
@@ -49,6 +51,12 @@ byId('add').onclick = () => {
   update();
 };
 
+function modelAddress() {
+  const value=byId('Endpoint').value.trim();
+  if (!/^https?:\/\/[^/?#]+(?:\/v1)?\/?$/i.test(value)) return value;
+  return value.replace(/(?:\/v1)?\/?$/,'') + '/v1/' +
+    (byId('ApiProtocol').value==='Responses' ? 'responses' : 'chat/completions');
+}
 function values() {
   const [ModelName, ModelVersion] = byId('profile').value.split(':');
   const sakura = {ModelName, ModelVersion};
@@ -57,6 +65,7 @@ function values() {
       throw Error('请检查 ' + el.id + ' 的值或范围。');
     sakura[el.id] = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value.trim();
   }
+  sakura.Endpoint = modelAddress();
   sakura.Dict = glossaryJson();
   sakura.KeepOriginal = Ini.keepJson(byId('keepLabels').value);
   return {Service:{Endpoint:'SakuraTranslate'}, General:{Language:'zh',FromLanguage:'ja'}, Sakura:sakura};
@@ -216,11 +225,13 @@ byId('ApiProtocol').onchange = () => {
   url.value = Ini.switchProtocol(url.value,byId('ApiProtocol').value);
   update();
 };
-ModelProfile.attach({
+const initModelDefaults=ModelProfile.attach({
   read: () => ({
-    endpoint:byId('Endpoint').value.trim(), model:byId('ApiModel').value.trim(),
+    endpoint:modelAddress(), model:byId('ApiModel').value.trim(),
     profile:byId('profile').value.toLowerCase(),
-    protocol:byId('ApiProtocol').value === 'Responses' ? 'responses' : 'chat_completions'
+    protocol:byId('ApiProtocol').value === 'Responses' ? 'responses' : 'chat_completions',
+    temperature:byId('TemperatureOverride').value === '' ? null : byId('TemperatureOverride').valueAsNumber,
+    top_p:byId('TopPOverride').value === '' ? null : byId('TopPOverride').valueAsNumber
   }),
   apply(p) {
     byId('UseApiKey').checked = false;
@@ -228,7 +239,9 @@ ModelProfile.attach({
     byId('ApiModel').value = p.model;
     byId('ApiProtocol').value = p.protocol === 'responses' ? 'Responses' : 'ChatCompletions';
     byId('profile').value = [...byId('profile').options].find(o => o.value.toLowerCase() === p.profile).value;
-    update();
+    byId('TemperatureOverride').value = p.temperature ?? '';
+    byId('TopPOverride').value = p.top_p ?? '';
+    byId('connection').dispatchEvent(new Event('input'));
     byId('Endpoint').focus();
   },
   download: (name,value) => download(name,JSON.stringify(value,null,2)),
@@ -241,5 +254,9 @@ byId('menuExamples').onclick = () => {
   field.focus();
 };
 byId('editor').oninput = update;
+byId('connection').addEventListener('input',update);
+byId('connection').addEventListener('keydown',event=>{
+  if (event.key==='Enter' && event.target.matches('input')) event.preventDefault();
+});
 byId('editor').onsubmit = e => e.preventDefault();
 update();
