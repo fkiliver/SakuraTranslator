@@ -54,6 +54,8 @@ class Install:
     def prepare(self, settings, compatibility="preserve"):
         if self.applied:
             raise ValueError("已完成安装，请重新识别目录后再更新。")
+        # A rejected edit must not leave the previous preview eligible for apply().
+        self.changes.clear()
         self.verify()
         game = self.game
         if settings.get("ImageButtonLabels") and game.runtime != "Mono":

@@ -104,6 +104,7 @@ namespace SakuraTranslate
                 yield break;
             }
             var turn = _dialogue.Begin(source, System.DateTime.UtcNow, format.Parts);
+            var notes = _storyNotes == null || format.Local ? null : _storyNotes.Select(source, format.Parts);
             for (int attempt = 0; ; attempt++)
             {
                 if (format.Local)
@@ -118,7 +119,7 @@ namespace SakuraTranslate
                     yield break;
                 }
                 var requestText = format.Request;
-                var json = MakeRequestJson(requestText, format.Hints, turn.Previous, attempt * 0.2);
+                var json = MakeRequestJson(requestText, format.Hints, turn.Previous, attempt * 0.2, notes);
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
                 if (remaining <= 0)
                 {

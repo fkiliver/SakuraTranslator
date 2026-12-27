@@ -19,6 +19,7 @@ namespace SakuraTranslate
         private bool _traditionalChinese;
         private bool _protectGameText;
         private System.Collections.Generic.HashSet<string> _keepOriginal;
+        private StoryNoteIndex _storyNotes;
         private DialogueHistory _dialogue;
         private string _modelName;
         private string _modelVersion;

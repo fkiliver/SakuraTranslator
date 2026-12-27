@@ -53,6 +53,22 @@ namespace SakuraTranslate.Helpers
         private static readonly Regex Symbol = new Regex(@"\G(?:[♡♥❤⭐♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽]|\ud83d[\udc93\udc95-\udc98\udc9d\udc9e])[\ufe0e\ufe0f]?");
         private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[a-z0-9_$]+\s*=>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Quoted assignments and comments are opaque to locks as well as notes. More
+        // ambiguous lines (e.g. HP=回復) remain translatable but do not activate notes.
+        private static readonly Regex ScriptLine = new Regex(
+            @"\G[ \t]*(?://|(?:(?:let|const|var)[ \t]+)?[a-z_$][a-z0-9_$.]*[ \t]*=[ \t]*['""\x60]|return[ \t]+['""\x60])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Statement = new Regex(
+            @"(?<![^\r\n])[ \t]*(?:(?:let|const|var|function|return)\b|[a-z0-9_$.]+[ \t]*=(?!=)|//)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Comment = new Regex(@"\G<!--.*?(?:-->|\z)", RegexOptions.Singleline);
+        private static readonly Regex Script = new Regex(@"\G<script(?=[\s/>])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex ScriptEnd = new Regex(@"</script\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Require an attribute or a closing tag. Bare labels such as <pageant> and
+        // comparisons such as 5<HP remain prose, as in the original game corpus.
+        private static readonly Regex CustomTag = new Regex(
+            @"\G<(?:/[a-z][a-z0-9_.:-]*(?=[\s>])|[a-z][a-z0-9_.:-]*(?=\s*(?:=|/>)|(?:\s+[\p{L}_:][\p{L}\p{N}_.:-]*)+\s*=))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private const string Quotes = "'\"`";
         private static readonly char[] OpaqueTag = "`\\'\"".ToCharArray();
 
@@ -118,7 +134,12 @@ namespace SakuraTranslate.Helpers
             return i;
         }
 
-        internal static List<Part> Scan(string text, List<Part> reference = null)
+        internal static List<Part> NoteParts(string text, List<Part> parts) =>
+            parts != null && !Statement.IsMatch(text) ? parts : Scan(text, null, true);
+
+        internal static List<Part> Scan(string text, List<Part> reference = null) => Scan(text, reference, false);
+
+        private static List<Part> Scan(string text, List<Part> reference, bool notes)
         {
             int i = 0, templateEnd = -1, previousCallEnd = -1;
             var parts = new List<Part>();
@@ -126,12 +147,14 @@ namespace SakuraTranslate.Helpers
             {
                 int start = i;
                 var kind = Kind.Control;
+                Match block;
                 char c = text[i], next = i + 1 < text.Length ? text[i + 1] : '\0';
                 if (i == 0 || text[i - 1] == '\r' || text[i - 1] == '\n')
                 {
                     var br = LineBreak.Match(text, i);
                     int end = br.Success ? br.Index : text.Length;
-                    if (end > i && Resource.IsMatch(text.Substring(i, end - i).Trim()))
+                    if (end > i && (Resource.IsMatch(text.Substring(i, end - i).Trim()) || ScriptLine.IsMatch(text, i) ||
+                        notes && Statement.Match(text, i, end - i).Success))
                     {
                         parts.Add(new Part(text, i, end, Kind.Literal));
                         i = end;
@@ -190,7 +213,23 @@ namespace SakuraTranslate.Helpers
                     }
                     else if (i > start && text[i - 1] == '`') kind = Kind.Literal;
                 }
-                else if (c == '<' && Tag.IsMatch(text, i))
+                else if (c == '<' && (block = Comment.Match(text, i)).Success)
+                {
+                    kind = Kind.Literal;
+                    i += block.Length;
+                }
+                else if (c == '<' && Script.IsMatch(text, i))
+                {
+                    kind = Kind.Literal;
+                    i = BalancedEnd(text, i);
+                    // A self-closing script reference does not hide the following dialogue.
+                    if (i > start && text[i - 2] != '/')
+                    {
+                        var close = ScriptEnd.Match(text, i);
+                        i = close.Success ? close.Index + close.Length : text.Length;
+                    }
+                }
+                else if (c == '<' && (Tag.IsMatch(text, i) || CustomTag.IsMatch(text, i)))
                 {
                     i = BalancedEnd(text, i);
                     if (i > start && (text.IndexOfAny(OpaqueTag, start, i - start) >= 0 ||

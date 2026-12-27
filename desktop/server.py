@@ -26,6 +26,7 @@ from .picker import choose_game
 from .policy import Compatibility, Strategy
 from .probe import Probe
 from .settings import decode
+from .story_notes import validate_notes
 
 HOST = "127.0.0.1"
 UI = Path(__file__).resolve().parents[1] / "configurator"
@@ -255,7 +256,14 @@ class Session:
             raise HTTPException(409, "当前工程已切换，请重新选择游戏。")
         key = self.project["id"]
         if isinstance(body, StrategySave):
-            result = projects.strategy(key, rev=body.rev, options=body.options.model_dump(exclude_unset=True))
+            options = body.options.model_dump(exclude_unset=True)
+            if "StoryNotes" not in options and body.rev:
+                # Older forms cannot display or edit notes. Preserve only this
+                # project's mapping. The write still checks the caller's revision.
+                previous = projects.strategy(key)["options"]
+                if previous and "StoryNotes" in previous:
+                    options["StoryNotes"] = validate_notes(previous["StoryNotes"])
+            result = projects.strategy(key, rev=body.rev, options=options)
             self.project = result["project"]
             return result
         result = projects.strategy(key)

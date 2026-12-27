@@ -2,12 +2,12 @@
 
 import json
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from .settings import decode, validate_buttons
-
+from .settings import decode, parse_json, validate_buttons
+from .story_notes import validate_notes
 
 Compatibility = Literal["preserve", "core", "text", "imgui"]
 
@@ -26,6 +26,7 @@ class Strategy(BaseModel):
     DisableSpamChecks: bool
     Debug: bool
     KeepOriginal: list[str]
+    StoryNotes: Annotated[dict[str, str], BeforeValidator(validate_notes)] = Field(default_factory=dict)
     ImageButtonLabels: dict[str, str] = Field(default_factory=dict, max_length=64)
     ComponentMode: Compatibility = "preserve"
     DictMode: Literal["None", "MatchOriginalText", "Full"]
@@ -33,36 +34,32 @@ class Strategy(BaseModel):
 
 
 def defaults():
-    return dict(
-        HistoryMode="Story",
-        HistorySize=6,
-        HistoryChars=2048,
-        HistoryTimeoutSeconds=120,
-        ProtectGameText=True,
-        FixDegeneration=True,
-        EnableShortDelay=False,
-        DisableSpamChecks=False,
-        Debug=False,
-        KeepOriginal=[],
-        ImageButtonLabels={},
-        ComponentMode="preserve",
-        DictMode="MatchOriginalText",
-        Dict={},
-    )
-
-
-def _unique(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("配置中有重复的映射。")
-    return result
+    return {
+        "HistoryMode": "Story",
+        "HistorySize": 6,
+        "HistoryChars": 2048,
+        "HistoryTimeoutSeconds": 120,
+        "ProtectGameText": True,
+        "FixDegeneration": True,
+        "EnableShortDelay": False,
+        "DisableSpamChecks": False,
+        "Debug": False,
+        "KeepOriginal": [],
+        "StoryNotes": {},
+        "ImageButtonLabels": {},
+        "ComponentMode": "preserve",
+        "DictMode": "MatchOriginalText",
+        "Dict": {},
+    }
 
 
 def read_sakura(raw):
     """Never use an address, key or path from a game for a connection."""
     current = ""
     result = {}
-    for line in decode(raw).splitlines():
+    # Use the same INI line boundaries as merge(). Unicode separators inside JSON
+    # must reach the validator, never start a separate option or section.
+    for line in re.split(r"\r\n?|\n", decode(raw)):
         header = re.fullmatch(r"\s*\[([^\]]+)\]\s*(?:[;#].*)?", line)
         if header:
             current = header[1].strip().lower()
@@ -87,7 +84,7 @@ def from_ini(entries, *, current=None):
             elif isinstance(example, int):
                 value = int(raw)
             elif isinstance(example, (dict, list)):
-                value = json.loads(raw, object_pairs_hook=_unique) if raw else type(example)()
+                value = parse_json(raw) if raw else type(example)()
             else:
                 values = ("Dialogue", "Smart", "Story", "None", "MatchOriginalText", "Full")
                 value = next((v for v in values if v.lower() == raw.lower()), raw)
@@ -100,7 +97,9 @@ def from_ini(entries, *, current=None):
 def checked(options):
     try:
         result = Strategy.model_validate(options).model_dump()
-    except ValueError:
+    except ValidationError as exc:
+        if any(err["loc"][:1] == ("StoryNotes",) for err in exc.errors(include_input=False)):
+            raise ValueError("剧情记忆 StoryNotes 无效，请检查条数、锚词和备注格式。") from None
         raise ValueError("翻译策略格式或参数超出范围，请检查配置。") from None
     validate_buttons(dump(result["ImageButtonLabels"]))
     if any(not item.strip() or re.search(r"[\r\n\0]", item) for item in result["KeepOriginal"]):
@@ -114,8 +113,11 @@ def dump(value):
 
 def plugin_options(options):
     """ComponentMode belongs to XUnity, other fields to the Sakura section."""
-    return {
+    settings = {
         name: dump(value) if isinstance(value, (dict, list)) else str(value)
         for name, value in checked(options).items()
         if name != "ComponentMode"
     }
+    # Clearing a project's notes must also clear a previously installed mapping.
+    settings["StoryNotes"] = settings["StoryNotes"] or "{}"
+    return settings

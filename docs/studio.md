@@ -1,5 +1,7 @@
 # 游戏翻译助手 · 统一桌面工作台
 
+> **预览版 0.10.0-preview.1**　按 Ctrl+7 可使用[智能助手](assistant.md)，支持模型规划、提取术语、剧情记忆、校对和带原文依据的问答。以下下载链接指向上一正式版。
+
 **v0.9.0 · Windows x64**　[完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.zip) · [单文件版](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.exe) · [分步教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
 解压整个目录，双击 **游戏翻译助手.exe**。打开后直接进入工程库。RPG Maker、MTool 和 Unity 使用同一个窗口，工程切换位于左上角，模型入口在右上角。无需安装 Python、开启本机网页或启动另一个助手。离线包请保留同层的 `packages` 文件夹。
@@ -40,7 +42,7 @@
 
 ## 可选的 Translator++ 接口
 
-只有点击 **Translator++ → 启动服务** 时才会在本机回环地址提供 API。将复制的地址交给 Translator++，使用完成后点停止。运行期间使用启动时的模型和词表，修改设置后需要重启该服务。普通桌面操作无需启动它。仅在可信电脑上使用。
+只有点击 **Translator++ → 启动服务** 时才会在本机回环地址提供 API。将复制的地址交给 Translator++，使用完成后点停止。运行期间使用启动时的模型和词表，0.10 预览版勾选使用工程资料时还会使用启动时的剧情记忆，修改设置后需要重启该服务。普通桌面操作无需启动它。仅在可信电脑上使用。
 
 ## 快捷键
 
@@ -48,6 +50,7 @@
 | --- | --- |
 | 打开 JSON 或 TXT、扫描游戏库 | Ctrl+O、Ctrl+Shift+O |
 | 工程库、校对、术语、策略、模型、任务记录 | Ctrl+1 到 Ctrl+6 |
+| 智能助手（0.10 预览版） | Ctrl+7 |
 | 查找、查找替换 | Ctrl+F、Ctrl+H |
 | 保存当前页、确认并下一条 | Ctrl+S、Ctrl+Enter |
 | 下一处问题、上一条或下一条 | F8、Alt+↑ 或 Alt+↓ |

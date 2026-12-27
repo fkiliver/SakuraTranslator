@@ -2,6 +2,18 @@
 
 为 Unity 游戏实时翻译日文对白。XUnity.AutoTranslator 提取可见文字，SakuraTranslator 按游戏词表和剧情上文请求模型，再将译文交给游戏显示。支持 Windows Mono 和 IL2CPP。
 
+## 当前开发版 · 0.10.0-preview.1
+
+打开 **智能助手**（Ctrl+7）试用内置示例。助手可从 Unity 翻译缓存中提取术语、梳理角色关系和检查译文。审核后回到游戏接入页，预览并确认配置，配套 Mono 与 IL2CPP 插件就能使用已确认的剧情记忆。 [查看图文指南](docs/assistant.md)，了解独立分析模型、跨场景抽样、工程问答和暂停续跑。
+
+![带原文依据的术语和译文审核](docs/assistant-review.png)
+
+分析缓存时，可以把 **交叉复查** 设为 3 项，优先对照同名异译和拟锁定的专名。助手不会自行替换游戏文件，也不会重译现有缓存。
+
+构建本预览版需将两个项目的配套源码并排放置。下方正式版下载仍是 0.9.0，未包含智能助手。
+
+## 正式版下载
+
 **[下载 Windows x64 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.zip)**　·　[单文件 EXE](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.9.0/SakuraStudio-v0.9.0-win-x64.exe)　·　[正式版与校验值](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.9.0)　·　[图文教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
 两个项目提供同一套 **游戏翻译助手 v0.9.0**。选一个下载即可。完整包带示例、说明和 Unity 离线依赖。单文件版在需要时获取缺少的依赖。两种版本都需要另备模型服务。

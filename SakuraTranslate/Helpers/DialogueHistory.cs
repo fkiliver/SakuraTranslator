@@ -72,14 +72,23 @@ namespace SakuraTranslate.Helpers
             return GameSyntax.Visible(text, parts);
         }
 
+        // A note must match a real span of the current source. A NUL gap can never occur in
+        // an anchor, including a multi-word name, and hidden speaker IDs are excluded.
+        internal static string VisibleScene(string text, List<GameSyntax.Part> parts)
+        {
+            var lines = Project(text, parts, out var first, out _, smart: true, notes: true);
+            return first >= lines.Length ? "" : string.Join("\n", lines, first, lines.Length - first);
+        }
+
         // A newline inside a code fence or a nested call belongs to that token.
         // Only real display breaks can separate turns or close a scene.
-        private string[] Project(string text, List<GameSyntax.Part> parts, out int first, out Dictionary<int,string> speakers)
+        private static string[] Project(string text, List<GameSyntax.Part> parts, out int first,
+            out Dictionary<int,string> speakers, bool smart, bool notes = false)
         {
             var lines = new List<string>();
             speakers = new Dictionary<int,string>();
             first = 0;
-            int from = 0, start = 0;
+            int from = 0, start = 0, dividerSymbols = 0;
             var plain = new StringBuilder();
             for (int i = 0; i <= parts.Count; ++i)
             {
@@ -89,19 +98,28 @@ namespace SakuraTranslate.Helpers
                 if (part != null && part.Type != GameSyntax.Kind.Break)
                 {
                     if (part.Type == GameSyntax.Kind.Broken) return new string[0];
-                    if (Speaker.IsMatch(part.Value) && plain.ToString().Trim().Length == 0 && !speakers.ContainsKey(lines.Count))
+                    // Decorative symbols are normally opaque. Count only standalone tokens,
+                    // never symbols embedded in a script, tag attribute or speaker identifier.
+                    if (part.Value.Length == 1 && "◆◇■□※".IndexOf(part.Value[0]) >= 0) ++dividerSymbols;
+                    if (!notes && Speaker.IsMatch(part.Value) && plain.ToString().Trim().Length == 0 && !speakers.ContainsKey(lines.Count))
                     {
                         int startName = part.Value.IndexOf('<') + 1;
                         speakers[lines.Count] = part.Value.Substring(startName, part.Value.Length - startName - 1);
                     }
-                    plain.Append(' ');
+                    plain.Append(notes ? '\0' : ' ');
                 }
                 else
                 {
-                    string visible = plain.ToString().Trim(), raw = text.Substring(start, end - start).Trim();
+                    string line = plain.ToString();
+                    string visible = line.Trim(), raw = text.Substring(start, end - start).Trim();
                     lines.Add(visible);
-                    if (_smart && raw.Length == 0 || Scene.IsMatch(visible) || Divider.IsMatch(raw) ||
-                        plain.ToString().IndexOf('\f') >= 0) first = lines.Count;
+                    if (notes) visible = visible.Replace('\0', ' ').Trim();
+                    // A single trailing newline leaves a virtual empty row, not a new scene.
+                    bool blank = smart && raw.Length == 0 && (!notes || part != null);
+                    if (blank || Scene.IsMatch(visible) || Divider.IsMatch(raw) || Divider.IsMatch(visible) ||
+                        dividerSymbols >= 3 && visible.Length == 0 ||
+                        line.IndexOf('\f') >= 0) first = lines.Count;
+                    dividerSymbols = 0;
                     plain.Length = 0;
                     if (part != null) start = part.End;
                 }
@@ -115,7 +133,7 @@ namespace SakuraTranslate.Helpers
             var turn = new Turn();
             if (_size == 0) return turn;
             if (parts == null) parts = GameSyntax.Scan(source);
-            var lines = Project(source, parts, out var first, out var speakers);
+            var lines = Project(source, parts, out var first, out var speakers, _smart);
             bool boundary = first > 0 || source.Trim().Length == 0;
             if (boundary || (now - _last).TotalSeconds > _timeout)
             {
@@ -182,7 +200,7 @@ namespace SakuraTranslate.Helpers
                 for (int i = 0; i < parts.Count; ++i)
                     if (parts[i].Value != turn.Shape[i].Value &&
                         (parts[i].Type != GameSyntax.Kind.Break || turn.Shape[i].Type != GameSyntax.Kind.Break)) return;
-                lines = Project(output, parts, out _, out _);
+                lines = Project(output, parts, out _, out _, _smart);
             }
             else lines = new[] { Plain(output, parts) };
             if (lines.Length != turn.Sources.Length) return;
