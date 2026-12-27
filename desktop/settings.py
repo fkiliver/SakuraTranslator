@@ -4,6 +4,10 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from .story_notes import validate_notes
+
+MAX_INI_BYTES = 8 * 1024**2
+
 KEYS = frozenset(
     [
         "ModelName",
@@ -26,6 +30,7 @@ KEYS = frozenset(
         "TopPOverride",
         "ProtectGameText",
         "KeepOriginal",
+        "StoryNotes",
         "ImageButtonLabels",
         "FixDegeneration",
         "EnableShortDelay",
@@ -79,17 +84,23 @@ def text_frameworks(mode):
     return entries
 
 
+def parse_json(raw):
+    """Refuse duplicate mapping keys even when their JSON escapes differ."""
+
+    def pairs(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("配置中有重复的映射。")
+        return result
+
+    return json.loads(raw, object_pairs_hook=pairs)
+
+
 def validate_buttons(raw):
     if not raw:
         return
-
-    def pairs(items):
-        if len(items) != len(dict(items)):
-            raise ValueError("图片按钮映射重复。")
-        return dict(items)
-
     try:
-        rules = json.loads(raw, object_pairs_hook=pairs)
+        rules = parse_json(raw)
     except (ValueError, RecursionError):
         raise ValueError("图片按钮映射格式有误或包含重复条目。") from None
     if not isinstance(rules, dict) or len(rules) > 64:
@@ -114,6 +125,17 @@ def merge(raw, settings, compatibility="preserve"):
     ):
         raise ValueError("插件配置含未知字段或换行。")
     validate_buttons(settings.get("ImageButtonLabels", ""))
+    if "StoryNotes" in settings:
+        # The legacy assistant can send INI strings directly, outside Strategy.
+        try:
+            notes = parse_json(settings["StoryNotes"] or "{}")
+        except (ValueError, RecursionError):
+            raise ValueError("剧情记忆格式有误或包含重复条目。") from None
+        notes = validate_notes(notes)
+        settings = {
+            **settings,
+            "StoryNotes": json.dumps(notes, ensure_ascii=False, separators=(",", ":")),
+        }
     validate_endpoint(settings.get("Endpoint", ""))
     if not settings.get("ApiModel", "").strip():
         raise ValueError("请先填写模型 ID。")
@@ -161,4 +183,7 @@ def merge(raw, settings, compatibility="preserve"):
             output.extend([f"[{group}]", *(f"{k}={v}" for k, v in fields.items()), ""])
     if raw.strip() and not sections.intersection(pending):
         raise ValueError("配置文件缺少 XUnity 分组，已保留原文件。")
-    return eol.join(output).encode("utf-8")
+    encoded = eol.join(output).encode("utf-8")
+    if len(encoded) > MAX_INI_BYTES:
+        raise ValueError("合并后的配置超过 8 MiB，请先精简词表或配置。")
+    return encoded

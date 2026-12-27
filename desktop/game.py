@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from .packages import LOADERS, TRANSLATORS
+from .settings import MAX_INI_BYTES
 
 
 def checked(root, relative):
@@ -74,7 +75,7 @@ class Game:
         path = self.path(self.config)
         if not path.exists():
             return b""
-        if not path.is_file() or path.stat().st_size > 8 * 1024**2:
+        if not path.is_file() or path.stat().st_size > MAX_INI_BYTES:
             raise ValueError("配置路径不可读或超过 8 MiB。")
         return path.read_bytes()
 

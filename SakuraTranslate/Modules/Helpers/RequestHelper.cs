@@ -35,11 +35,15 @@ namespace SakuraTranslate
             : (int)Math.Min(1048576, Math.Max(Math.Ceiling(text.Length * _dynamicMaxTokensMultiplier), MIN_MAX_TOKENS));
 
         private string MakeRequestJson(string line, string dictStr,
-            List<KeyValuePair<string, string>> previous, double frequencyPenalty)
+            List<KeyValuePair<string, string>> previous, double frequencyPenalty, string notes)
         {
+            // Use the existing glossary area for a comment, never a forced src->dst mapping.
+            // The 0.9 template has no glossary. Its comment precedes the translation instruction.
+            if (!string.IsNullOrEmpty(notes))
+                dictStr = string.IsNullOrEmpty(dictStr) ? notes : dictStr + "\n" + notes;
             switch (_modelType)
             {
-                case TranslationModel.SakuraV0_9: return MakeSakuraPromptV0_9(line, frequencyPenalty);
+                case TranslationModel.SakuraV0_9: return MakeSakuraPromptV0_9(line, notes, frequencyPenalty);
                 case TranslationModel.SakuraV0_10: return MakeSakuraPromptV0_10(line, dictStr, frequencyPenalty);
                 case TranslationModel.SakuraV1_0:
                 case TranslationModel.SakuraV2: return MakeSakuraPromptV1_0(line, dictStr, previous, frequencyPenalty);

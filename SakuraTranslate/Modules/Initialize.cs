@@ -80,6 +80,13 @@ namespace SakuraTranslate
             if (_dict.Empty) _dictMode = DictMode.None;
             _fullDictStr = _dictMode == DictMode.Full ? _dict.Full : null;
 
+            try { _storyNotes = StoryNoteIndex.Parse(Setting("StoryNotes")); }
+            catch (Exception)
+            {
+                _storyNotes = null;
+                XuaLogger.AutoTranslator?.Warn("Sakura: invalid StoryNotes JSON, project notes disabled.");
+            }
+
             _fixDegeneration = Flag("FixDegeneration");
             _protectGameText = Flag("ProtectGameText");
             _keepOriginal = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);

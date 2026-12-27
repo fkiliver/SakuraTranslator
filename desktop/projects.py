@@ -101,9 +101,9 @@ def _transaction(write=False):
             conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nPRAGMA user_version=2;\nCOMMIT;")
         elif version != 2:
             raise ValueError("工程库版本不匹配，请使用与工程库匹配的新版工具。")
-        conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        yield conn
-        conn.commit()
+        with conn:  # Roll back all writes if the caller or the commit fails.
+            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield conn
     except (sqlite3.Error, OSError, UnicodeError, OverflowError) as error:
         raise ValueError(_UNAVAILABLE) from error
     finally:
@@ -311,26 +311,43 @@ def edit(body, family=None):
         return _card(_get(db, body.id))
 
 
+def _check_strategy_rev(row, rev):
+    version = row["policy"] or 0
+    if type(rev) is not int or rev != version:
+        raise Conflict("另一窗口已更新工程策略，请先导出当前配置，再载入最新策略。")
+    return version
+
+
+def _write_strategy(db, row, rev, options):
+    """Check and update a Unity policy inside the caller's write transaction."""
+    version = _check_strategy_rev(row, rev)
+    try:
+        if not isinstance(options, dict):
+            raise TypeError
+        encoded = json.dumps(options, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        size = len(encoded.encode("utf-8"))
+    except (TypeError, ValueError, RecursionError):
+        raise ValueError("工程策略格式无效，请检查词表与配置。") from None
+    if size > 8 * 1024 * 1024:
+        raise ValueError("工程策略超过 8 MiB，请单独导出词表。")
+    db.execute(
+        """INSERT INTO strategies(project,rev,payload) VALUES(?,?,?)
+        ON CONFLICT(project) DO UPDATE SET rev=excluded.rev,payload=excluded.payload""",
+        (row["id"], version + 1, encoded),
+    )
+    return version + 1
+
+
 def strategy(project, *, rev=None, options=None):
-    """Unity strategy and glossary are independent of cache review and installation."""
+    """Read or update the Unity strategy independently of any cache draft."""
     with _transaction(options is not None) as db:
         row = _get(db, project, "unity")
-        version = row["policy"] or 0
         if options is None:
             saved = db.execute("SELECT payload FROM strategies WHERE project=?", (project,)).fetchone()
-            return {"rev": version, "options": json.loads(saved[0]) if saved else None}
-        if rev != version:
-            raise Conflict("另一窗口已更新工程策略，请先导出当前配置，再载入最新策略。")
-        encoded = json.dumps(options, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        if len(encoded.encode("utf-8")) > 8 * 1024 * 1024:
-            raise ValueError("工程策略超过 8 MiB，请单独导出词表。")
-        db.execute(
-            """INSERT INTO strategies(project,rev,payload) VALUES(?,?,?)
-            ON CONFLICT(project) DO UPDATE SET rev=excluded.rev,payload=excluded.payload""",
-            (project, version + 1, encoded),
-        )
+            return {"rev": row["policy"] or 0, "options": json.loads(saved[0]) if saved else None}
+        version = _write_strategy(db, row, rev, options)
         db.execute("UPDATE projects SET touched=? WHERE id=?", (_now(), project))
-        return {"rev": version + 1, "project": _card(_get(db, project))}
+        return {"rev": version, "project": _card(_get(db, project))}
 
 
 def connected(project, installed):
@@ -386,8 +403,16 @@ def save(
     failures=0,
     exported=False,
     options=None,
+    strategy_options=None,
+    strategy_rev=None,
+    expected_strategy_rev=None,
 ):
-    """Commit live counters and the corresponding changed rows in the same transaction."""
+    """Commit rows and an optional Unity strategy under one write lock.
+
+    expected_strategy_rev guards edits validated against an unchanged policy, without writing it.
+    """
+    if (strategy_options is None) != (strategy_rev is None):
+        raise ValueError("保存工程策略时请同时提供策略内容和版本。")
     if not (0 <= done <= total and 0 <= alerts <= total and 0 <= modified <= total and failures >= 0):
         raise ValueError("工程统计异常，请重新检查。")
     encoded = (
@@ -398,13 +423,19 @@ def save(
     if encoded and len(encoded) > 16 * 1024 * 1024:
         raise ValueError("工程词表过大，请先导出词表。")
     with _transaction(True) as db:
-        _get(db, project)
+        unity = strategy_options is not None or expected_strategy_rev is not None
+        owner = _get(db, project, "unity" if unity else None)
         key = (project, slot, stamp)
         row = db.execute(
             "SELECT id,rev FROM drafts WHERE project=? AND slot=? AND stamp=?", key
         ).fetchone()
-        if rev != (row["rev"] if row else 0):
+        if type(rev) is not int or rev != (row["rev"] if row else 0):
             raise Conflict("另一窗口已保存更新的进度。未覆盖对方的修改，请导出当前副本后重新打开工程。")
+        if expected_strategy_rev is not None:
+            _check_strategy_rev(owner, expected_strategy_rev)
+        result = {"rev": rev + 1}
+        if strategy_options is not None:
+            result["strategy_rev"] = _write_strategy(db, owner, strategy_rev, strategy_options)
         now = _now()
         if row is None:
             cursor = db.execute(
@@ -445,7 +476,8 @@ def save(
             ((draft, s) for s, original, value, checked in entries if not checked and value == original),
         )
         db.execute("UPDATE projects SET active=?,touched=? WHERE id=?", (draft, now, project))
-        return {"rev": rev + 1, "project": _card(_get(db, project))}
+        result["project"] = _card(_get(db, project))
+        return result
 
 
 def review_position(project, slot, stamp, *, update=None):
