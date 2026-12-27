@@ -30,8 +30,8 @@ namespace SakuraTranslate.Helpers
             @"(?:^|[/\\])(?:audio|img|movies|fonts|pictures|bgm|bgs|se|me)[/\\]|\.(?:(?![0-9]{3}$)[a-z0-9]{3}|jpeg|webp|webm|rpgmvp|rpgmvo|rpgmvm|ogg_|png_|m4a_|json|asset|prefab|unity|bundle)$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private static readonly Regex Atom = new Regex(
-            @"\G(?:控制符【[0-9]+】|⟦[SM][0-9]+⟧|\{\{[A-Za-z_0-9.:-]+\}\}|ZM[A-Z]Z|" +
-            @"\{[A-Za-z0-9_]+(?:,-?[0-9]+)?(?::[^{}\r\n]+)?\}|%%|%(?:[0-9]+\$)?[-+0]?[0-9]*(?:\.[0-9]+)?[sSdDifFuxX]|%[0-9]+)");
+            @"\G(?:控制符【[0-9]+】|⟦[SM][0-9]+⟧|\{\{[A-Za-z_0-9.:-]+\}\}|ZM[A-Z]Z|\{\{|\}\}|" +
+            @"\{[A-Za-z0-9_]+(?:[ ]*,[ ]*-?[0-9]+)?[ ]*(?::[^{}\r\n]+)?\}|%%|%(?:[0-9]+\$)?[-+0]?[0-9]*(?:\.[0-9]+)?[sSdDifFuxX]|%[0-9]+)");
         private static readonly Regex Escape = new Regex(@"\G[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])");
         private static readonly Regex Call = new Regex(@"\G\$?[A-Za-z_][A-Za-z_0-9]*(?:\??\.[A-Za-z_$][A-Za-z_0-9$]*)*(?=(?:\?\.)?[\[(]|`)");
         private const string Local = @"\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f";
@@ -48,7 +48,7 @@ namespace SakuraTranslate.Helpers
         private static readonly Regex Member = new Regex(
             @"\G\??\.(?:[A-Za-z_$][A-Za-z0-9_$]*|[" + Local + "][" + Local + @"0-9_]{0,31}(?=\??\.|[\[(]))");
         private static readonly Regex Tag = new Regex(
-            @"\G<(?:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|#[0-9a-f]{3,8}>)",
+            @"\G<(?:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt|a|allcaps|uppercase|lowercase|smallcaps|strikethrough|font-weight|line-indent|margin-left|margin-right|page)(?=[\s=>/])|#[0-9a-f]{3,8}>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Symbol = new Regex(@"\G(?:[♡♥❤⭐♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽]|\ud83d[\udc93\udc95-\udc98\udc9d\udc9e])[\ufe0e\ufe0f]?");
         private static readonly Regex Code = new Regex(@"^\s*(?:[$a-z_][a-z0-9_.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[a-z0-9_$]+\s*=>)",
@@ -196,7 +196,7 @@ namespace SakuraTranslate.Helpers
                     if (i > start && (text.IndexOfAny(OpaqueTag, start, i - start) >= 0 ||
                         text.Substring(start, i - start).Contains("${"))) kind = Kind.Literal;
                 }
-                else if ("{%控⟦Z".IndexOf(c) >= 0)
+                else if ("{}%控⟦Z".IndexOf(c) >= 0)
                 {
                     i += Atom.Match(text, i).Length;
                     if (c == '控' || c == '⟦') kind = Kind.Literal;

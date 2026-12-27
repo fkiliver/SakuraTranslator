@@ -104,19 +104,19 @@ namespace SakuraTranslate
                 yield break;
             }
             var turn = _dialogue.Begin(source, System.DateTime.UtcNow, format.Parts);
-            if (format.Local)
-            {
-                string local = format.Request;
-                if (format.TryRestore(ref local, out var localMasked))
-                {
-                    _dialogue.Complete(turn, local, format.RestoredParts);
-                    context.Complete(_traditionalChinese ? format.Traditional(localMasked) : local);
-                }
-                else context.Fail("Sakura: Game text mismatch in local glossary.");
-                yield break;
-            }
             for (int attempt = 0; ; attempt++)
             {
+                if (format.Local)
+                {
+                    string local = format.Request;
+                    if (format.TryRestore(ref local, out var localMasked))
+                    {
+                        _dialogue.Complete(turn, local, format.RestoredParts);
+                        context.Complete(_traditionalChinese ? format.Traditional(localMasked) : local);
+                    }
+                    else context.Fail("Sakura: Game text mismatch in local glossary.");
+                    yield break;
+                }
                 var requestText = format.Request;
                 var json = MakeRequestJson(requestText, format.Hints, turn.Previous, attempt * 0.2);
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
@@ -165,7 +165,9 @@ namespace SakuraTranslate
                         format.Prepare(true);
                         continue;
                     }
-                    context.Fail("Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.");
+                    context.Fail(format.RuleMismatch || format.GuardedRules
+                        ? "Sakura: Numeric rule mismatch. Check inclusive bounds, ranges, ratios, signs and percentages."
+                        : "Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.");
                     yield break;
                 }
                 _dialogue.Complete(turn, output, format.RestoredParts);

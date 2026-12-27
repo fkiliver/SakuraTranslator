@@ -22,6 +22,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Test Unity desktop services and legacy assistant
+        run: |
+          python -m pip install -r desktop/requirements.txt "httpx2>=2,<3"
+          python -X utf8 -m unittest discover -s tests -p "test_*.py" -v
       - name: Build Mono
         run: dotnet build SakuraTranslate.sln -c Release
       - name: Build IL2CPP
@@ -33,19 +40,21 @@ jobs:
       - name: Check offline configurator
         run: |
           node --check configurator/app.js
+          node --check configurator/desktop.js
+          node --check configurator/library.js
+          node --check configurator/projects.js
           node --check configurator/tools.js
           node --check configurator/term-review.js
-          node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js tests/quality.test.js
-      - name: Package
+          node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js tests/quality.test.js tests/projects.test.js tests/rules.test.js
+      - name: Package tested plugins and instructions
         run: |
           New-Item -ItemType Directory -Path dist/Mono,dist/IL2CPP -Force
           Copy-Item SakuraTranslate/bin/Release/net3.5/SakuraTranslate.dll dist/Mono/
           Copy-Item SakuraTranslate/bin/IL2CPPRelease/net6.0/SakuraTranslate.dll dist/IL2CPP/
-          Copy-Item -Recurse configurator dist/
           Copy-Item -Recurse docs dist/
           Copy-Item README.md dist/
       - uses: actions/upload-artifact@v7
         with:
-          name: SakuraTranslator
+          name: SakuraTranslator-plugins
           path: dist/
           if-no-files-found: error

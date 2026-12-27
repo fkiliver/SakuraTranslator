@@ -1,10 +1,12 @@
 'use strict';
 
-(() => {
+const GameReview = (() => {
   const $ = id => document.getElementById(id);
   const hero = document.querySelector('.hero'), title = hero.querySelector('h1'), caption = hero.querySelector('p');
   const modes = {
-    config:['翻译配置助手','导入游戏的 INI 配置，调整模型和翻译方式。','所有编辑都在本机完成，导出时保留其他配置。'],
+    game:['接入 Unity 游戏','选择游戏目录，自动匹配运行环境和插件。','预览文件变化后确认安装，原有配置会先备份。'],
+    connection:['模型接口','设置模型地址、提示词模板和采样参数。','可导入现有 INI 或与 RPGMaker 共用模型预设。'],
+    config:['策略与词表','选择剧情上下文、保护控制符和锁定译名。','导出配置时保留其他插件设置。'],
     proof:['译文校对','检查游戏缓存中的原文和译文。','只导出改动过的条目，保留原有翻译文件。'],
     logs:['日志诊断','从启动和翻译记录中定位问题。','在本机整理检查建议，分享摘要时无需附上原文。']
   };
@@ -14,17 +16,20 @@
     for (const button of document.querySelectorAll('[data-mode]')) {
       const mode = button.dataset.mode;
       button.setAttribute('aria-pressed', mode === name);
-      $(mode).hidden = $(mode+'Tools').hidden = mode !== name;
+      $(mode).hidden = mode !== name;
+      if ($(mode+'Tools')) $(mode+'Tools').hidden = mode !== name;
     }
+    $('configTools').hidden = !['config','connection'].includes(name);
     title.textContent = modes[name][0];
     caption.replaceChildren(modes[name][1],document.createElement('br'),modes[name][2]);
-    if (name === 'config') update();
+    if (name === 'config' || name === 'connection') update();
     else {
       notice('');
       if (name === 'proof') refreshDictionary();
     }
   }
   document.querySelectorAll('[data-mode]').forEach(btn => btn.onclick = () => switchMode(btn.dataset.mode));
+  switchMode('connection');
   $('backToConfig').onclick = () => switchMode('config');
 
   function bindFile(inputId, openIds, mode, load) {
@@ -47,6 +52,64 @@
   }
 
   let rows = [], page = 0, skipped = 0, demo = false, unsaved = false;
+  let project=null, tracked=false, checkedCount=0, conflicts=0, orphans=0;
+  function commitRows(list,exported=false) {
+    if (tracked) project.mark(list,false,exported);
+  }
+  function reviewed(row,value) {
+    const ok=!!value && !row.audit.errors.length;
+    if (!!row.checked!==ok) checkedCount+=ok?1:-1;
+    if (row.previous!==undefined) conflicts--;
+    delete row.previous;
+    row.checked=ok;
+  }
+  function attachProject(binding) {
+    tracked=!!binding && !!project;
+    checkedCount=conflicts=orphans=0;
+    $('pendingRows').hidden=$('reviewedRows').hidden=$('conflictRows').hidden=!tracked;
+    if (!project) return;
+    project.bind(binding);
+    $('pcCommit').hidden=!tracked;
+    if (!tracked) return;
+    const current=new Map(rows.map(row=>[row.source,row])),rebased=[];
+    for (const [source,base,value,checked] of binding.edits) {
+      const row=current.get(source);
+      if (!row) { orphans++;continue; }
+      if (row.original!==base && row.original!==value) {
+        row.previous=value;conflicts++;
+        continue;
+      }
+      row.text=value;
+      check(row);
+      reviewed(row,checked);
+      if (row.original!==base) rebased.push(row);
+    }
+    const p=binding.project;
+    if (!binding.rev || rebased.length || p.total!==rows.length || p.done!==checkedCount ||
+        p.modified!==changed || p.alerts!==alertCount()) commitRows(rebased);
+    else $('pcSaved').textContent='已恢复校对进度 · 修改自动保存在本机';
+  }
+  function alertCount() {
+    return alerts+(conflicts?rows.filter(r=>r.previous!==undefined && !r.audit.errors.length && !r.audit.hints.length).length:0);
+  }
+  function reviewOptions(row,reset) {
+    const tools=document.createElement('div'),mark=document.createElement('button');
+    tools.className='reviewActions';
+    mark.type='button';mark.className='reviewCheck';
+    const paint=()=>{
+      mark.textContent=row.checked?'已校':'确认';
+      mark.setAttribute('aria-pressed',!!row.checked);
+      mark.title=row.audit.errors.length?'先修正格式问题':row.checked?'取消校对确认':'标为已校对';
+      mark.disabled=!!row.audit.errors.length || row.previous!==undefined;
+    };
+    mark.onclick=()=>{
+      reviewed(row,!row.checked);
+      commitRows([row]);paint();stats();
+      if (['checked','unchecked'].includes($('cacheFilter').value)) render();
+    };
+    tools.append(mark,reset);paint();
+    return {tools,paint};
+  }
   let changed = 0, alerts = 0, blocked = 0;
   const size = 25;
   let dictionary = '', lookup, termError = '', lineLimit=0;
@@ -56,6 +119,7 @@
     if (!lineLimit && $('cacheFilter').value==='width') $('cacheFilter').value='all';
     $('widthNote').hidden=!lineLimit;
     for (const row of rows) check(row);
+    commitRows([]);
     page=0;
     render();
   };
@@ -72,22 +136,25 @@
     dictionary = raw;
     lookup = raw ? GameSyntax.dictionary(JSON.parse(raw)) : null;
     for (const row of rows) check(row);
-    if (rows.length) { page = 0; render(); }
+    if (rows.length) { page = 0; render();commitRows([]); }
   }
-  function loadCache(text,sample) {
+  function loadCache(text,sample,gameName='',binding=null) {
     const parsed = Inspection.parseCache(text);
-    if (unsaved && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
+    if (project?.pending()) { notice('请先保存当前工程，再打开其他缓存。');return; }
+    if (unsaved && !tracked && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
+    if (gameName) switchMode('proof');
     rows = parsed.rows;
     skipped = parsed.skipped;
     demo = sample;
     unsaved = false;
     page = changed = alerts = blocked = 0;
     for (const row of rows) check(row);
+    attachProject(binding);
     $('cacheSearch').value = '';
     $('cacheFilter').value = 'all';
     $('proofIntro').hidden = true;
     $('proofTable').hidden = false;
-    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : '本地译文';
+    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : gameName ? gameName+' · 译文缓存' : '本地译文';
     notice(termError);
     render();
   }
@@ -105,7 +172,10 @@
     }
   }
   function stats() {
-    $('cacheSummary').textContent = [rows.length+' 条', alerts+' 条需复核', changed+' 条已修改',
+    $('cacheSummary').textContent = [rows.length+' 条', alertCount()+' 条需复核', changed+' 条已修改',
+      ...(tracked ? [checkedCount+' 条已校对'] : []),
+      ...(conflicts ? [conflicts+' 条缓存已变化，请选择保留哪一版'] : []),
+      ...(orphans ? [orphans+' 条工程记录未命中，仍保留在本机'] : []),
       ...(blocked ? [blocked+' 条修改仍有格式错误'] : []),
       ...(skipped ? ['跳过 '+skipped+' 行重复项、规则或无效记录'] : [])].join('  ·  ');
     $('cacheSave').disabled = !changed || !!blocked;
@@ -128,8 +198,12 @@
     const search = $('cacheSearch').value.toLowerCase(), filter = $('cacheFilter').value;
     const selected = rows.filter(row => {
       const {errors,hints} = row.audit;
-      if (filter === 'alert' && !errors.length && !hints.length || filter === 'edited' && !row.modified ||
+      if (filter === 'alert' && !errors.length && !hints.length && row.previous===undefined ||
+          filter === 'edited' && !row.modified || filter==='checked' && !row.checked ||
+          filter === 'unchecked' && row.checked || filter==='conflict' && row.previous===undefined ||
           filter === 'error' && !errors.length || filter === 'number' && !hints.includes('数字或百分比变化') ||
+          filter === 'meaning' && !hints.includes('数值条件变化') ||
+          filter === 'name' && !hints.some(h=>h.startsWith('专名或语言标签变化')) ||
           filter === 'quotes' && !hints.includes('对白引号变化') ||
           filter === 'address' && !hints.includes('句首称呼需核对') ||
           filter === 'width' && !hints.some(h=>h.startsWith('超出参考行宽'))) return false;
@@ -154,9 +228,15 @@
       reset.textContent = '还原';
       reset.setAttribute('aria-label','还原第 ' + row.line + ' 行');
       reset.disabled = !row.modified;
+      const actions=tracked?reviewOptions(row,reset):null;
       const change = text => {
         row.text = text;
         check(row);
+        if (tracked) {
+          reviewed(row,row.modified);
+          actions.paint();commitRows([row]);
+          cell.querySelector('.priorEdit')?.remove();
+        }
         unsaved = changed > 0;
         reset.disabled = !row.modified;
         showTags(tags,row);
@@ -167,7 +247,17 @@
       reset.onclick = () => { input.value = row.original; change(row.original); };
       showTags(tags,row);
       cell.append(input,tags);
-      line.append(number,original,cell,reset);
+      if (row.previous!==undefined) {
+        const diff=document.createElement('div'),label=document.createElement('p');
+        diff.className='priorEdit';
+        label.textContent='底稿有变化。上次工程译文 · '+row.previous;
+        const take=document.createElement('button'),keep=document.createElement('button');
+        take.textContent='沿用工程';keep.textContent='保留新缓存';
+        take.onclick=()=>{input.value=row.previous;change(row.previous);render();};
+        keep.onclick=()=>{change(row.original);render();};
+        diff.append(label,take,keep);cell.append(diff);
+      }
+      line.append(number,original,cell,actions?.tools||reset);
       body.append(line);
     }
     stats();
@@ -188,12 +278,13 @@
     try {
       const text = Ini.decode(await file.arrayBuffer());
       if (destination !== rows || active !== 'proof') return;
-      const plan = Inspection.planPatch(rows,Inspection.parseCache(text));
+      const plan = Inspection.planPatch(rows,Inspection.parseCache(text),lookup);
       const counts = '可合并 ' + plan.changes.length + ' 条，已相同 ' + plan.same + ' 条，保留当前修改 ' +
         plan.edited + ' 条，未匹配 ' + plan.missing + ' 条，跳过规则、重复或异常 ' + plan.skipped + ' 行。';
       if (!plan.changes.length) { notice(counts); return; }
       if (!confirm(counts + '\n只合并相同原文的译文。导出文件不含未匹配的旧条目，请备份旧补丁。\n继续合并吗？')) return;
-      for (const {row,text} of plan.changes) { row.text = text; check(row); }
+      for (const {row,text} of plan.changes) { row.text = text; check(row);reviewed(row,true); }
+      commitRows(plan.changes.map(item=>item.row));
       unsaved = true;
       $('cacheFilter').value = 'edited';
       $('cacheSearch').value = '';
@@ -201,6 +292,24 @@
       render();
       notice('已合并 ' + plan.changes.length + ' 条。可逐条还原。请保留旧补丁备份。');
     } catch (e) { notice('合并失败。' + e.message); }
+  };
+  $('fixNames').onclick=async()=>{
+    const current=()=>JSON.parse(glossaryJson() || '{}');
+    const source=rows;
+    try {
+      await TermReview.reviewNames(source,current,items=>{
+        if (source!==rows || active!=='proof' || items.some(i=>i.row.text!==i.before))
+          throw Error('当前文件发生变化，请重新检查。');
+        if (items.some(i=>Inspection.audit(i.source,i.after,lookup,lineLimit).errors.length))
+          throw Error('存在不安全的格式，请先逐条核对。');
+        for (const item of items) { item.row.text=item.after;check(item.row);reviewed(item.row,true); }
+        commitRows(items.map(item=>item.row));
+        unsaved=true;
+        $('cacheFilter').value='edited';$('cacheSearch').value='';
+        page=0;render();
+        notice('已统一 '+items.length+' 条说话人。可逐条还原，导出补丁后生效。');
+      });
+    } catch(e) { notice(e.message); }
   };
   $('discoverTerms').onclick = async () => {
     const current=()=>JSON.parse(glossaryJson() || '{}');
@@ -232,13 +341,14 @@
   $('cacheSave').onclick = () => {
     try {
       download(demo ? 'SakuraCorrections.example.txt' : 'SakuraCorrections.txt', Inspection.exportPatch(rows));
+      commitRows([],true);
       unsaved = false;
       notice(demo ? '这是示例补丁，无需放进游戏目录。' :
         '已导出 '+changed+' 条修改。先备份已有补丁，再把新文件放在游戏翻译缓存旁边。');
     } catch (error) { notice(error.message); }
   };
   window.addEventListener('beforeunload',event => {
-    if (unsaved) {event.preventDefault(); event.returnValue = true;}
+    if ((unsaved && !tracked) || project?.pending()) {event.preventDefault(); event.returnValue = true;}
   });
 
   let diagnostics;
@@ -294,5 +404,31 @@
   $('logSave').onclick = () => {
     download('Sakura-diagnostics.txt',Inspection.summary(diagnostics));
     notice('已导出问题类别、次数、行号和排查建议，不含原始日志。');
+  };
+  return {
+    canSwitch:()=>tracked || !unsaved || confirm('有尚未导出的校对修改。切换游戏会清空当前校对和日志，继续吗？'),
+    track(journal) { project=journal; },
+    changes(dirty) {
+      return {edits:Array.from(dirty,r=>[r.source,r.original,r.text,!!r.checked]),
+        done:checkedCount,total:rows.length,modified:changed,alerts:alertCount()};
+    },
+    clear() {
+      attachProject(null);
+      rows=[];unsaved=false;diagnostics=null;
+      changed=alerts=blocked=page=skipped=0;
+      $('proofIntro').hidden=$('logIntro').hidden=false;
+      $('proofTable').hidden=$('logResult').hidden=true;
+      $('cacheSave').disabled=$('logSave').disabled=true;
+      for (const id of ['cacheRows','findings','evidence']) $(id).replaceChildren();
+    },
+    open(kind,doc) {
+      if (kind==='cache') {
+        loadCache(doc.text,false,doc.game,doc.binding);
+      } else {
+        switchMode('logs');
+        loadLog(doc.text,false);
+        $('logTitle').textContent=doc.game+' · '+$('logTitle').textContent;
+      }
+    }
   };
 })();

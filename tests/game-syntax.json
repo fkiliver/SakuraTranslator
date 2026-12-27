@@ -1,4 +1,11 @@
 [
+  ["所持 {0, -12:N0} 枚 · {1 , 8 } pt",["{0, -12:N0}","{1 , 8 }"]],
+  ["{{{0:D}}}と{{hero}}の鍵",["{{","{0:D}","}}","{{hero}}"]],
+  ["<font-weight=\"700\"><smallcaps>旅人</smallcaps></font-weight><page>続き",["<font-weight=\"700\">","<smallcaps>","</smallcaps>","</font-weight>","<page>"]],
+  ["<line-indent=15%><margin-left=1em>星</margin-left><margin-right=2em>月</margin-right>",["<line-indent=15%>","<margin-left=1em>","</margin-left>","<margin-right=2em>","</margin-right>"]],
+  ["<allcaps>森</allcaps><uppercase>朝</uppercase><lowercase>夕</lowercase>",["<allcaps>","</allcaps>","<uppercase>","</uppercase>","<lowercase>","</lowercase>"]],
+  ["<a href=\"book:星\"><strikethrough>印</strikethrough></a>",["<a href=\"book:星\">","<strikethrough>","</strikethrough>","</a>"]],
+  ["<pageant>衣装と<after>魔法",[]],
   ["「\\C[\\V[2]]勇者\\C[0]♡」",["\\C[\\V[2]]","\\C[0]","♡"]],
   ["`おはよう、${actor.name(`役${n}`)}！`",["`","${actor.name(`役${n}`)}","`"]],
   ["\\`名前\\`を見た♪",["\\`","\\`","♪"]],

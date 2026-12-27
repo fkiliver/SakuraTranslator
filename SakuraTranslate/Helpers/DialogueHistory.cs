@@ -23,7 +23,9 @@ namespace SakuraTranslate.Helpers
         private static readonly Regex Menu = new Regex(
             @"^(?:(?:(?:ゲーム|データ)を)?(?:セーブ|ロード|終了|上書き)しますか|タイトル(?:画面)?に戻りますか)[?？]?$");
         private readonly int _size, _budget, _timeout;
-        private readonly bool _smart;
+        private static readonly Regex Named = new Regex(@"^(?:【([^】]{1,24})】|([\w・･ー々ﾞﾟ\u3099\u309a]{1,24})\s*(?=[「『“：:]))");
+        private readonly bool _smart, _linked;
+        private readonly TermIndex _glossary;
         private readonly List<Entry> _entries = new List<Entry>();
         private long _next, _scene;
         private DateTime _last;
@@ -32,6 +34,7 @@ namespace SakuraTranslate.Helpers
         {
             internal long Scene, Id;
             internal string[] Sources;
+            internal HashSet<string>[] Tags;
             internal List<GameSyntax.Part> Shape;
             internal readonly List<Pair> Previous = new List<Pair>();
         }
@@ -39,14 +42,18 @@ namespace SakuraTranslate.Helpers
         {
             internal long Id;
             internal Pair Text;
+            internal HashSet<string> Tags;
         }
 
-        internal DialogueHistory(int size, int chars, int seconds, bool smart)
+        internal DialogueHistory(int size, int chars, int seconds, bool smart, bool linked = false,
+            TermIndex glossary = null)
         {
             _size = size;
             _budget = chars;
             _timeout = seconds;
             _smart = smart;
+            _linked = linked && smart;
+            _glossary = glossary;
         }
 
         private bool Relevant(string text, bool speaker)
@@ -67,10 +74,10 @@ namespace SakuraTranslate.Helpers
 
         // A newline inside a code fence or a nested call belongs to that token.
         // Only real display breaks can separate turns or close a scene.
-        private string[] Project(string text, List<GameSyntax.Part> parts, out int first, out HashSet<int> speakers)
+        private string[] Project(string text, List<GameSyntax.Part> parts, out int first, out Dictionary<int,string> speakers)
         {
             var lines = new List<string>();
-            speakers = new HashSet<int>();
+            speakers = new Dictionary<int,string>();
             first = 0;
             int from = 0, start = 0;
             var plain = new StringBuilder();
@@ -82,7 +89,11 @@ namespace SakuraTranslate.Helpers
                 if (part != null && part.Type != GameSyntax.Kind.Break)
                 {
                     if (part.Type == GameSyntax.Kind.Broken) return new string[0];
-                    if (Speaker.IsMatch(part.Value) && plain.ToString().Trim().Length == 0) speakers.Add(lines.Count);
+                    if (Speaker.IsMatch(part.Value) && plain.ToString().Trim().Length == 0 && !speakers.ContainsKey(lines.Count))
+                    {
+                        int startName = part.Value.IndexOf('<') + 1;
+                        speakers[lines.Count] = part.Value.Substring(startName, part.Value.Length - startName - 1);
+                    }
                     plain.Append(' ');
                 }
                 else
@@ -122,7 +133,7 @@ namespace SakuraTranslate.Helpers
             for (int i = 0; i < lines.Length; ++i)
             {
                 var line = lines[i].Trim();
-                lines[i] = i >= first && Relevant(line, speakers.Contains(i)) ? line : null;
+                lines[i] = i >= first && Relevant(line, speakers.ContainsKey(i)) ? line : null;
                 if (lines[i] != null) relevant = true;
             }
             if (!relevant) return turn;
@@ -132,6 +143,20 @@ namespace SakuraTranslate.Helpers
             _next += lines.Length;
             turn.Sources = lines;
             if (_smart) turn.Shape = parts;
+            if (_linked)
+            {
+                turn.Tags = new HashSet<string>[lines.Length];
+                var current = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i] == null) continue;
+                    speakers.TryGetValue(i, out string box);
+                    turn.Tags[i] = Links(lines[i], box);
+                    current.UnionWith(turn.Tags[i]);
+                }
+                SelectRelated(turn, current);
+                return turn;
+            }
             int remaining = _budget;
             for (int i = _entries.Count - 1; i >= 0; --i)
             {
@@ -166,11 +191,90 @@ namespace SakuraTranslate.Helpers
                 if (turn.Sources[i] == null) continue;
                 // Removing a call before a case particle can leave a misleading fragment.
                 if (_smart && turn.Shape.Count > 0 && MissingArgument.IsMatch(turn.Sources[i])) continue;
-                Remember(turn.Id + i, turn.Sources[i], lines[i].Trim());
+                string target = lines[i].Trim();
+                if (_linked && !MatchesLockedNames(turn.Sources[i], target)) continue;
+                Remember(turn.Id + i, turn.Sources[i], target, _linked ? turn.Tags[i] : null);
             }
         }
 
-        private void Remember(long id, string source, string translation)
+        // Speaker box values never become message text. They only select a prior visible pair.
+        private HashSet<string> Links(string line, string box)
+        {
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(box))
+            {
+                var label = Named.Match(line);
+                if (label.Success) box = label.Groups[1].Value + label.Groups[2].Value;
+            }
+            if (!string.IsNullOrEmpty(box))
+            {
+                try { result.Add("s:" + box.Trim().Normalize(NormalizationForm.FormKC)); }
+                catch (ArgumentException) { /* Never match malformed game input. */ }
+            }
+            if (_glossary != null && !_glossary.Empty)
+                foreach (var hit in _glossary.VisibleMatches(line)) result.Add("t:" + hit.Value.Key);
+            return result;
+        }
+
+        private bool MatchesLockedNames(string source, string target)
+        {
+            if (_glossary == null || _glossary.Empty) return true;
+            int cursor = 0;
+            foreach (var hit in _glossary.VisibleMatches(source))
+            {
+                if (!hit.Value.Locked) continue;
+                int index = target.IndexOf(hit.Value.Target, cursor, StringComparison.Ordinal);
+                if (index < 0) return false;
+                cursor = index + hit.Value.Target.Length;
+            }
+            return true;
+        }
+
+        private void SelectRelated(Turn turn, HashSet<string> current)
+        {
+            int reserve = current.Count == 0 || _size < 2 ? 0 : Math.Min(2, Math.Max(1, _size / 3));
+            int budget = _budget;
+            var chosen = new List<int>();
+            var scores = new int[_entries.Count];
+            for (int i = _entries.Count - 1; i >= 0; --i)
+            {
+                var entry = _entries[i];
+                if (Array.IndexOf(turn.Sources, entry.Text.Key) >= 0) continue;
+                int cost = entry.Text.Key.Length + entry.Text.Value.Length;
+                if (cost > budget) continue;
+                if (chosen.Count < _size - reserve)
+                {
+                    chosen.Add(i);
+                    budget -= cost;
+                }
+                else
+                {
+                    scores[i] = 1;
+                    foreach (string tag in entry.Tags)
+                        if (current.Contains(tag)) scores[i] += tag.StartsWith("s:", StringComparison.Ordinal) ? 3 : 1;
+                }
+            }
+            // Ties prefer the closest line. A cheap turn can still fit after a longer candidate.
+            while (chosen.Count < _size)
+            {
+                int best = -1, score = 0;
+                for (int i = scores.Length - 1; i >= 0; --i)
+                {
+                    var pair = _entries[i].Text;
+                    if (scores[i] <= score || pair.Key.Length + pair.Value.Length > budget) continue;
+                    best = i;
+                    score = scores[i];
+                }
+                if (best < 0) break;
+                chosen.Add(best);
+                scores[best] = 0;
+                budget -= _entries[best].Text.Key.Length + _entries[best].Text.Value.Length;
+            }
+            chosen.Sort();
+            foreach (int i in chosen) turn.Previous.Add(_entries[i].Text);
+        }
+
+        private void Remember(long id, string source, string translation, HashSet<string> tags)
         {
             if (translation.Length == 0 || translation == source || translation.Length + source.Length > _budget) return;
             int duplicate = _entries.FindIndex(e => e.Text.Key == source);
@@ -181,8 +285,8 @@ namespace SakuraTranslate.Helpers
             }
             int index = _entries.FindIndex(e => e.Id > id);
             _entries.Insert(index < 0 ? _entries.Count : index,
-                new Entry { Id = id, Text = new Pair(source, translation) });
-            if (_entries.Count > _size) _entries.RemoveAt(0);
+                new Entry { Id = id, Text = new Pair(source, translation), Tags = tags });
+            if (_entries.Count > (_linked ? Math.Max(_size, 96) : _size)) _entries.RemoveAt(0);
         }
     }
 }
