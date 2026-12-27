@@ -131,3 +131,27 @@ test('a damaged translation can never suggest a spelling and user choices merge 
   const out=review.merge(old,[{source:'ミカ',target:'美嘉',lock:true},{source:'シロ',target:' 小白 '}]);
   assert.deepEqual({...out},{'ミカ':['美嘉','','lock'],'シロ':'小白'});
 });
+
+test('documented merge keeps the existing name and skips ambiguous spellings', () => {
+  const base = require('../docs/story-terms.json');
+  const plan = review.planMerge(base, require('../docs/examples/extra-terms.json'));
+  assert.deepEqual([plan.additions, plan.same, plan.conflicts], [2, 1, 1]);
+  assert.deepEqual(plan.ambiguous, ['ｼﾛ / シロ']);
+  const merged = review.combine(base, plan.items.filter(item => !item.before));
+  assert.deepEqual({ ...merged }, {
+    ...base, 'ルナ': ['露娜', '向导', 'lock'], '薬草': ['药草', '道具']
+  });
+  assert.deepEqual(merged['ミカ'], ['美嘉', '同伴', 'lock']);
+});
+
+test('the cache example has five hints and one control to repair in the editor', () => {
+  const inspection = require('../configurator/inspection.js');
+  const dictionary = syntax.dictionary(require('../docs/story-terms.json'));
+  const file = require('node:path').join(__dirname, '../docs/examples/review-cache.txt');
+  const { rows } = inspection.parseCache(require('node:fs').readFileSync(file, 'utf8'));
+  const checks = rows.map(({ source, text }) => inspection.audit(source, text, dictionary, 12));
+  assert.equal(rows.length, 10);
+  assert.deepEqual(rows.filter((_, i) => checks[i].hints.length).map(r => r.line), [2, 4, 5, 6, 9]);
+  assert.deepEqual(rows.filter((_, i) => checks[i].errors.length).map(r => r.line), [8]);
+  assert.deepEqual(inspection.audit(rows[7].source, '\\N<係員>嗯', dictionary, 12).errors, []);
+});

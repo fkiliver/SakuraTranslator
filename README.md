@@ -2,13 +2,13 @@
 
 在 Unity 游戏中边玩边翻译日文对白。XUnity.AutoTranslator 提取游戏文字，SakuraTranslator 匹配术语、调用模型，再把中文交回游戏显示。支持 Mono 和 IL2CPP。
 
-**[下载 v0.5.1 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.5.1/SakuraTranslator-0.5.1.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.5.1) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
+**[下载 v0.6.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.6.0/SakuraTranslator-0.6.0.zip)** · [更新说明与校验文件](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.6.0) · [安装图解](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程) · [常见问题](https://github.com/fkiliver/SakuraTranslator/wiki/常见问题)
 
-**v0.5.1 修复**　开启「保护游戏文本」后，姓名框、变量等带参数的控制符会在第一次请求前隐藏。模型只需翻译对白，插件会按原样还原参数。
+**v0.6.0**　可以[从缓存中整理专名](#从译文提取专名)、合并两份词表，并让插件[保留已汉化的菜单](#保留已汉化的菜单)。[连接排查](#定位问题)也能帮你区分请求超时和服务提前断开。
 
-> **开发版预览**　[提取专名与校对](#从译文提取专名) · [保留已汉化的菜单](#保留已汉化的菜单) · [诊断加载问题](#定位问题)。新功能请使用本分支的配置助手和配套 DLL。顶部的下载链接仍指向稳定版。
+想先试试？解压完整包，双击 `configurator/index.html`，打开 **译文校对 → 体验示例**。离线体验无需启动游戏或模型。
 
-快速导航　[专名锁定与剧情上文](#锁定人名与保留上文)、[离线校对与补丁合并](#从旧译文开始校对)、[日志诊断](#定位问题)和[共用模型预设](#模型协议与共用预设)。可直接双击解压目录里的 `configurator/index.html` 体验示例，无需启动游戏或模型。
+快速导航　[专名锁定与剧情上文](#锁定人名与保留上文)、[离线校对与补丁合并](#从旧译文开始校对)、[日志诊断](#定位问题)和[共用模型预设](#模型协议与共用预设)。
 
 完整包内含两种 DLL 和离线配置助手。请另备 [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator/releases) 和模型服务。默认使用 Chat Completions。如果手上是 MTool 导出的 `ManualTransFile.json` 或 Translator++ 工程，请用 [RPGMaker 翻译工作台](https://github.com/fkiliver/RPGMaker_LLM_Translator)。
 
@@ -32,7 +32,7 @@
 
 ### 从旧版升级
 
-从 v0.5.0 或更早版本升级时，先退出游戏，备份配置、词表和译文缓存。导入原有 INI 后，确认「保护游戏文本」已开启（`ProtectGameText=True`）。「异常时重试一次」可按需开启。已有缓存不会自动重译，建议用一句未缓存的对白验证。旧译文里的错误可用[校对补丁](#从旧译文开始校对)修正。
+从 v0.5.1 或更早版本升级时，先退出游戏，备份配置、词表和译文缓存。请一起更新对应的 DLL 和配置助手。导入原有 INI 后，确认「保护游戏文本」已开启（`ProtectGameText=True`）。「异常时重试一次」可按需开启。已有缓存不会自动重译，建议用一句未缓存的对白验证。旧译文里的错误可用[校对补丁](#从旧译文开始校对)修正。
 
 - 先把旧版 Sakura DLL 移出 `Translators` 再放入新版。单独下载的 IL2CPP 文件名为 `SakuraTranslate_IL2CPP.dll`，完整包中同一份文件名为 `IL2CPP/SakuraTranslate.dll`。
 - **导入 INI 后重新核对模型**。新建配置默认使用 GalTransl v4 和 `galtransl`。导入的文件如果缺少模板或 `ApiModel`，助手会沿用旧默认值 Sakura 1.0 或 `sukinishiro`。切换模板后仍需手动核对模型 ID。
@@ -59,6 +59,10 @@
 
 **合并另一份词表**　在 **配置助手 → 术语表** 点 **合并词表**，可与 RPGMaker 工作台交换 JSON。新增项默认勾选。译名、备注或锁定状态不同都会列为冲突，逐条勾选后才替换。全半角只有一种对应关系时保留当前原名写法，有多种对应时会跳过并列出。翻页和筛选会保留选择，合并不改变词条发送方式。请导出词表或配置来保存。**导入词表** 则用于整表替换。
 
+先备份自己的词表。导入[示例词表](docs/story-terms.json)，再合并[补充词表](docs/examples/extra-terms.json)。默认只新增「ルナ」「薬草」，保留「ミカ → 美嘉」的锁定。展开跳过的条目可查看「ｼﾛ / シロ」这组相互冲突的写法。
+
+![合并两份词表时对照译名与锁定状态，默认只勾选两条新增词](docs/term-merge.png)
+
 ## 保留已汉化的菜单
 
 部分日文游戏已有中文菜单。在 **配置助手 → 翻译策略 → 保留已汉化的菜单原文** 里一行写一个完整标签。「追加常用简中菜单」会合并示例，可逐行删除。对应的 INI 写法如下。
@@ -69,6 +73,8 @@ KeepOriginal=["设置","开始游戏","玩法说明"]
 ```
 
 默认清单为空。忽略首尾空白后按整条、区分大小写匹配，命中时保留输入的空白和字形，不调用模型，不执行术语替换或繁体转换，也不加入上文。**不会修改 XUnity 已有缓存**。请避免加入日语里也常见的「防御」等词。同一文字在剧情中出现也会命中，句中仅包含该词则不命中。可参考 [XUnity 的日语识别范围](https://github.com/bbepis/XUnity.AutoTranslator/blob/v5.6.4/src/XUnity.AutoTranslator.Plugin.Core/Utilities/LanguageHelper.cs#L165-L180)。
+
+![在翻译策略中逐行添加已汉化的菜单标签](docs/keep-original.png)
 
 ## 从旧译文开始校对
 
@@ -84,6 +90,8 @@ KeepOriginal=["设置","开始游戏","玩法说明"]
 
 校对时可筛选 **数字或百分比变化**、**对白引号变化** 和 **句首称呼需核对**。全半角数量、千分位和脚本参数不会造成数字变化提示。把「20% 优惠」译成「打八折」也可能提示，请结合语义判断。选择每行参考字数后，**超出参考行宽** 会标出最长行。两个半角约计一字，动态变量和字号未计入。提示不会阻止导出或改写换行。
 
+在 **配置助手 → 术语表** 导入[示例词表](docs/story-terms.json)，再在 **译文校对** 中打开[十条缓存样例](docs/examples/review-cache.txt)，把参考行宽设为 12 字。第 5 条的「打八折」可按语义保留。第 8 条的姓名框参数需要改回原文，在编辑框填入 `\N<係員>嗯`，文件的反斜杠转义由助手处理。
+
 ## 模型协议与共用预设
 
 | `[Sakura]` 的 `ApiProtocol` | `Endpoint` 常用结尾 | 返回内容 |
@@ -93,7 +101,7 @@ KeepOriginal=["设置","开始游戏","玩法说明"]
 
 只在上游明确支持 [Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses) 时切换。插件使用非流式请求并设置 `store=false`，只附带本地配置允许的上文，不发送温度、Top P 或频率惩罚。输出上限包含推理用量。未完成、拒绝、工具调用和混入思考标签的响应会被拦截。远程服务的实际数据处理规则请查阅提供方说明。
 
-在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台 v0.6.1](https://github.com/fkiliver/RPGMaker_LLM_Translator/releases/tag/v0.6.1) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
+在 **模型连接** 展开共用预设，可与 [RPGMaker 工作台 v0.7.0](https://github.com/fkiliver/RPGMaker_LLM_Translator/releases/tag/v0.7.0) 互导 `model-profile.json`。文件包含标准接口地址、协议、模型 ID 和模板，限 GalTransl 3.7 / 3.8 / 4 或 Sakura 1.0 / 2.0 beta 1。导入前确认地址，导入后按需重新开启密钥。带查询参数或额外路径的网关需手动设置。词表可另存为 `glossary.json`。
 
 ## 手动配置
 
