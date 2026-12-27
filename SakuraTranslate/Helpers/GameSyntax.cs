@@ -34,7 +34,19 @@ namespace SakuraTranslate.Helpers
             @"\{[A-Za-z0-9_]+(?:,-?[0-9]+)?(?::[^{}\r\n]+)?\}|%%|%(?:[0-9]+\$)?[-+0]?[0-9]*(?:\.[0-9]+)?[sSdDifFuxX]|%[0-9]+)");
         private static readonly Regex Escape = new Regex(@"\G[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])");
         private static readonly Regex Call = new Regex(@"\G\$?[A-Za-z_][A-Za-z_0-9]*(?:\??\.[A-Za-z_$][A-Za-z_0-9$]*)*(?=(?:\?\.)?[\[(]|`)");
-        private static readonly Regex Member = new Regex(@"\G(?:\?\.|\.)[A-Za-z_$][A-Za-z0-9_$]*");
+        private const string Local = @"\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f";
+        private static bool LocalStart(char c) => c >= '\u3041' && c <= '\u3096' ||
+            c >= '\u30a1' && c <= '\u30fa' || c == '\u30fc' ||
+            c >= '\u3400' && c <= '\u4dbf' || c >= '\u4e00' && c <= '\u9fff' ||
+            c >= '\uff66' && c <= '\uff9f';
+        // Require quotes or a numeric call followed by a member. 装備(武器) remains display text.
+        private static readonly Regex LocalCall = new Regex(
+            @"\G(?:[A-Za-z_$][A-Za-z0-9_$]*\??\.)*[" + Local + "][" + Local + @"0-9_]{0,31}" +
+            @"(?:\??\.[" + Local + "A-Za-z_$][" + Local + @"A-Za-z0-9_$]{0,31})*" +
+            @"(?=(?:\?\.)?(?:[\[(][ \t]*['""\x60]|\([ \t]*[0-9]+[ \t]*\)\??\.[" + Local + "A-Za-z_$]))");
+        private static readonly Regex IndexKey = new Regex(@"\G[ \t]*['""\x60]");
+        private static readonly Regex Member = new Regex(
+            @"\G\??\.(?:[A-Za-z_$][A-Za-z0-9_$]*|[" + Local + "][" + Local + @"0-9_]{0,31}(?=\??\.|[\[(]))");
         private static readonly Regex Tag = new Regex(
             @"\G<(?:/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|#[0-9a-f]{3,8}>)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -86,10 +98,11 @@ namespace SakuraTranslate.Helpers
         private static int CallEnd(string text, int i, int templateEnd)
         {
             var head = Call.Match(text, i);
+            if (!head.Success) head = LocalCall.Match(text, i);
             if (!head.Success || i + head.Length == templateEnd) return 0;
             bool variable = text[i] == '$';
             i += head.Length;
-            if (text[i] == '[' && !variable && (i + 1 >= text.Length || Quotes.IndexOf(text[i + 1]) < 0)) return 0;
+            if (text[i] == '[' && !variable && !IndexKey.IsMatch(text, i + 1)) return 0;
             while (i > 0 && i < text.Length && i != templateEnd)
             {
                 if (i + 2 < text.Length && text[i] == '?' && text[i + 1] == '.' &&
@@ -107,7 +120,7 @@ namespace SakuraTranslate.Helpers
 
         internal static List<Part> Scan(string text, List<Part> reference = null)
         {
-            int i = 0, templateEnd = -1;
+            int i = 0, templateEnd = -1, previousCallEnd = -1;
             var parts = new List<Part>();
             while (i < text.Length)
             {
@@ -188,10 +201,25 @@ namespace SakuraTranslate.Helpers
                     i += Atom.Match(text, i).Length;
                     if (c == '控' || c == '⟦') kind = Kind.Literal;
                 }
-                if (i == start && (c == '$' || (Word(c) && !char.IsDigit(c) && (i == 0 ||
-                    !Word(text[i - 1]) && ".$".IndexOf(text[i - 1]) < 0))))
+                if (i == start && (c == '$' || (i == 0 || !Word(text[i - 1]) && ".$".IndexOf(text[i - 1]) < 0) &&
+                    (Word(c) && !char.IsDigit(c) || LocalStart(c) && (i == 0 || !LocalStart(text[i - 1])))))
                 {
                     int end = CallEnd(text, i, templateEnd);
+                    // The conjunction between get() and 音声("星") is display text.
+                    if (i == previousCallEnd && end > i + 1 && (c == 'と' || c == 'や') && LocalStart(next)) ++start;
+                    previousCallEnd = end;
+                    if (end > i && reference != null && parts.Count < reference.Count)
+                    {
+                        // A restored function may abut prose, e.g. 听音声("星").
+                        var expected = reference[parts.Count].Value;
+                        int at = end - expected.Length;
+                        if (at > i && LocalStart(expected[0]) && string.CompareOrdinal(text, at, expected, 0, expected.Length) == 0)
+                        {
+                            int j = i;
+                            while (j < at && LocalStart(text[j])) ++j;
+                            if (j == at) start = at;
+                        }
+                    }
                     if (end != 0) { i = end; kind = Kind.Literal; }
                 }
                 if (i == start)

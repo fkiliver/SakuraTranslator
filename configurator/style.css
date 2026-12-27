@@ -59,9 +59,15 @@ details p{margin:12px 0 0;overflow-wrap:anywhere}
 .term input{margin:0}
 .termLock{display:flex;align-items:center;justify-content:center;gap:5px;margin:0;font-size:13px;cursor:pointer;white-space:nowrap}
 .term button{padding:8px}
-.term-actions{margin-bottom:16px}
+.term-actions{margin-bottom:16px;flex-wrap:wrap;gap:8px}
+.term-actions button{white-space:nowrap}
 #add{width:100%;border:dashed 1px #d598a9;background:#fff8fa;color:var(--accent);margin:14px 0 23px}
 #notice{padding:11px 18px;border-radius:10px;background:#f4e6eb;color:#923451;margin-bottom:18px;font-size:14px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 @media(max-width:930px){.grid{grid-template-columns:1fr}.hero:before{background:linear-gradient(90deg,#fcebe8 2%,#fcebe8f2 38%,transparent 86%)}}
 @media(max-width:600px){.wrap{padding:0 14px}header .row{flex-wrap:wrap;gap:12px;padding-block:14px}.actions{width:100%}.actions button{flex:1}.hero{margin:16px 0;padding:22px 18px 80px;background-size:auto 69%;background-position:right bottom}.hero:before{background:linear-gradient(#fcebe8 31%,#fcebe8c0 54%,transparent 88%)}.hero p{font-size:12px}h1{font-size:26px}nav{padding:0 10px;gap:0;justify-content:space-around}nav button{font-size:13px;gap:4px}.pane{padding:18px 16px 10px}.two{gap:0 10px}.term{grid-template-columns:1fr 1fr auto}.term input:nth-child(3){grid-row:2;grid-column:1}.termLock{grid-row:2;grid-column:2}.term button{grid-column:3;grid-row:1/3}label{font-size:13px}input,select{padding:8px}.grid{gap:16px}}
+
+.menuRules{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0 14px}
+.menuRules summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent)}
+.menuRules textarea{display:block;width:100%;margin:6px 0 10px;resize:vertical;border:1px solid #d6d1dd;border-radius:9px;color:var(--ink);padding:10px;font:inherit;font-size:14px}
+.menuRules button{font-size:13px;padding:7px 10px}

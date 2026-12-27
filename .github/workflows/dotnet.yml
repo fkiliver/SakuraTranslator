@@ -34,7 +34,8 @@ jobs:
         run: |
           node --check configurator/app.js
           node --check configurator/tools.js
-          node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js
+          node --check configurator/term-review.js
+          node --test tests/ini.test.js tests/inspection.test.js tests/model-profile.test.js tests/quality.test.js
       - name: Package
         run: |
           New-Item -ItemType Directory -Path dist/Mono,dist/IL2CPP -Force

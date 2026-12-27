@@ -98,6 +98,14 @@ test('aggregate log signatures without retaining raw text, names, addresses or c
 
 const syntax = require('../configurator/game-text.js');
 
+test('timeout, early disconnect and HTTP error have separate remedies', () => {
+  const title = line => diagnose('Sakura: ' + line).findings[0].title;
+  assert.equal(title('Request timed out. Check the model server or RequestTimeoutSeconds.'),'请求超时');
+  assert.equal(title('Request failed (IOException).'),'无法连接模型');
+  assert.equal(title('Request failed (HttpRequestException). Check Endpoint and server.'),'无法连接模型');
+  assert.equal(title('HTTP 429. Check Endpoint, ApiModel and UseApiKey.'),'请求太频繁');
+});
+
 test('shared corpus keeps nested code opaque and display text editable', () => {
   for (const [source,expected] of require('./game-syntax.json')) {
     const result = syntax.scan(source);
@@ -138,4 +146,31 @@ test('a changed argument or code fence blocks patch export', () => {
   assert.deepEqual(audit(source,target).errors,[]);
   for (const text of [target.replace('月','日'),target.replace('鍵','锁'),target.slice(0,-1)])
     assert.throws(()=>exportPatch([{source,text,original:'',line:8}]),/第 8 行/);
+});
+
+test('a quantity mismatch is a nonblocking review hint and ignores markup arguments', () => {
+  const lookup=require('../configurator/game-text.js').dictionary({'ミカ':['美嘉','','lock']});
+  assert.deepEqual(audit('ミカ、音声("オリオ")を聞いて。','听到美嘉和音声("オリオ")后。',lookup),
+    {errors:[],hints:['句首称呼需核对']});
+  assert.deepEqual(audit('「いい？」','"好吗？'),{errors:[],hints:['对白引号变化']});
+  assert.deepEqual(audit('ミカ、音声("オリオ")を聞いて。','美嘉听到音声("オリオ")这么说。',lookup),
+    {errors:[],hints:['句首称呼需核对']});
+  assert.deepEqual(audit('体力が２０％上がる','体力提高2%'),{errors:[],hints:['数字或百分比变化']});
+  assert.deepEqual(audit('体力が２０％上がる','体力提高20%'),{errors:[],hints:[]});
+  assert.deepEqual(audit('体力が{1}上がる','体力提高{2}').hints,[]);
+});
+
+test('require corroborating loader frames and distinguish nonfatal TMP warnings', () => {
+  const first='[Error : HarmonyX] Failed to patch UnityEngine.UI.Text: System.ExecutionEngineException: String conversion error: Illegal byte sequence encounted in the input.';
+  const trace=' at System.Reflection.RuntimeAssembly.get_code_base(PrivatePath)';
+  const warning='[Warning:XUnity.AutoTranslator] TextMesh Pro version mismatch. Font asset version: 1.1.0';
+  assert.equal(diagnose(first+'\n  at SomethingElse').findings.length,0);
+  assert.equal(diagnose('Illegal byte sequence\n'+trace).findings.length,0);
+  const result=diagnose([first,trace,first.replace('UnityEngine.UI.Text','TMPro.TMP_Text'),trace,warning].join('\n'));
+  assert.equal(result.findings[0].count,2);
+  assert.equal(result.findings[0].line,3);
+  assert.match(result.findings[0].title,/编码/);
+  assert.equal(result.findings[1].level,'info');
+  assert.doesNotMatch(summary(result),/PrivatePath|HarmonyX|1\.1\.0/);
+  assert.match(diagnose('Sakura: invalid KeepOriginal JSON').findings[0].title,/清单/);
 });

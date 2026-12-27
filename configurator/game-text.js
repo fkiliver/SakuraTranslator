@@ -9,7 +9,17 @@ const GameSyntax = (() => {
   const atom = /控制符【\d+】|⟦[SM]\d+⟧|\{\{[\w.:-]+\}\}|ZM[A-Z]Z|\{\w+(?:,-?\d+)?(?::[^{}\r\n]+)?\}|%%|%(?:\d+\$)?[-+0]?\d*(?:\.\d+)?[sSdDifFuxX]|%\d+/y;
   const escape = /[\\\x1b¥￥](?:[A-Za-z_][A-Za-z_0-9]*|[{}\\$.|<>^!`])/y;
   const call = /\$?[A-Za-z_]\w*(?:\??\.[A-Za-z_$][\w$]*)*(?=(?:\?\.)?[\[(]|`)/y;
-  const member = /(?:\?\.|\.)[A-Za-z_$][A-Za-z0-9_$]*/y;
+  // Require quotes or a numeric call followed by a member. A label such as
+  // 装備(武器) and prose after player().次の森へ must remain visible.
+  const local = String.raw`\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f`;
+  const localStart = new RegExp(`[${local}]`);
+  const localId = `[${local}][${local}0-9_]{0,31}`;
+  const localCall = new RegExp(
+    String.raw`(?:[A-Za-z_$][A-Za-z0-9_$]*\??\.)*${localId}` +
+    String.raw`(?:\??\.[${local}A-Za-z_$][${local}A-Za-z0-9_$]{0,31})*` +
+    String.raw`(?=(?:\?\.)?(?:[\[(][ \t]*['"\x60]|\([ \t]*[0-9]+[ \t]*\)\??\.[${local}A-Za-z_$]))`,'y');
+  const member = new RegExp(String.raw`\??\.(?:[A-Za-z_$][A-Za-z0-9_$]*|${localId}(?=\??\.|[\[(]))`,'y');
+  const indexKey = /[ \t]*['"\x60]/y;
   const tag = /<\/?(?:b|i|s|u|br|color|size|font|style|link|sprite|mark|pos|alpha|align|material|voffset|space|nobr|noparse|sub|sup|quad|indent|cspace|mspace|line-height|rotate|width|margin|gradient|ruby|rt)(?=[\s=>/])|<#[0-9a-f]{3,8}>/iy;
   const symbol = /[♡♥❤⭐💕💗💖💘💝💞💓♪♫♬★☆✦✧◆◇※♂♀↑↓→←↔◎●○■□▶▼▲△▽][\ufe0e\ufe0f]?/uy;
   const code = /^\s*(?:[$a-z_][\w.$?]*\s*\(|(?:let|const|var|return|function)\b|\([^()]*\)\s*=>|[\w$]+\s*=>)/i;
@@ -39,8 +49,8 @@ const GameSyntax = (() => {
     return -1;
   }
   function callEnd(s,i,templateEnd) {
-    let end=match(call,s,i);
-    if (!end || end===templateEnd || (s[end]==='[' && s[i]!=='$' && !quotes.includes(s[end+1]))) return 0;
+    let end=match(call,s,i) || match(localCall,s,i);
+    if (!end || end===templateEnd || (s[end]==='[' && s[i]!=='$' && !match(indexKey,s,end+1))) return 0;
     while (end>0 && end<s.length && end!==templateEnd) {
       if (s.startsWith('?.(',end) || s.startsWith('?.[',end)) end+=2;
       if ('([`'.includes(s[end])) end=balanced(s,end);
@@ -55,10 +65,10 @@ const GameSyntax = (() => {
 
   function scan(s,reference) {
     const parts=[], controls=[];
-    let i=0, templateEnd=-1, prev=0, broken=false, plain='';
+    let i=0, templateEnd=-1, previousCallEnd=-1, prev=0, broken=false, plain='';
     while (i<s.length) {
-      const c=s[i], start=i;
-      let end=0;
+      const c=s[i];
+      let start=i, end=0;
       if (i===0 || s[i-1]==='\n' || s[i-1]==='\r') {
         const lineEnd=match(/[^\r\n]+/y,s,i);
         if (lineEnd && resource.test(s.slice(i,lineEnd).trim())) end=lineEnd;
@@ -85,7 +95,18 @@ const GameSyntax = (() => {
         else if (end && '[<('.includes(s[end]) && /[a-z0-9]/i.test(s[end-1])) end=balanced(s,end);
       } else if (c==='<' && match(tag,s,i)) end=balanced(s,i);
       else if ('{%控⟦Z'.includes(c)) end=match(atom,s,i);
-      if (!end && (c==='$' || (/[A-Za-z_]/.test(c) && (!i || !/[\w$.]/.test(s[i-1]))))) end=callEnd(s,i,templateEnd);
+      if (!end && (c==='$' || ((!i || !/[\w$.]/.test(s[i-1])) &&
+          (/[A-Za-z_]/.test(c) || (localStart.test(c) && (!i || !localStart.test(s[i-1])))))))
+      {
+        end=callEnd(s,i,templateEnd);
+        if (i===previousCallEnd && end>i+1 && 'とや'.includes(c) && localStart.test(s[i+1])) start++;
+        previousCallEnd=end;
+        const expected=reference?.controls[controls.length];
+        if (end>i && expected && localStart.test(expected[0])) {
+          const at=end-expected.length;
+          if (at>i && s.startsWith(expected,at) && [...s.slice(i,at)].every(ch=>localStart.test(ch))) start=at;
+        }
+      }
       if (!end) end=match(symbol,s,i);
       if (!end) { i++; continue; }
       if (end<0) { broken=true; end=s.length; }
@@ -176,6 +197,59 @@ const GameSyntax = (() => {
       if (!term[2] && !target.parts.some(part=>part.includes(term[1]))) return term.slice(0,2);
     return null;
   }
-  return {scan,validate,dictionary,missed,japanese,resource};
+  // Compare visible quantities per line. Never count control arguments or coerce to a JS number.
+  function numbersChanged(left,right) {
+    if (!/[0-9０-９]/.test(left.plain) && !/[0-9０-９]/.test(right.plain)) return false;
+    const quantities = line => {
+      const text = line.replace(/[０-９，．％－＋]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0))
+        .replace(/−/g,'-');
+      const matches = text.match(/[+-]?(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?(?:[ \t]*%)?/g) || [];
+      return matches.map(v=>v.replace(/[, \t]/g,'')).sort().join('|');
+    };
+    const a=left.plain.split(/\r\n?|\n/), b=right.plain.split(/\r\n?|\n/);
+    return a.length === b.length && a.some((line,i)=>quantities(line)!==quantities(b[i]));
+  }
+  function quotesChanged(left,right) {
+    const outline=s=>(s.match(/[「」『』]/g)||[]).join('');
+    return outline(left.plain)!==outline(right.plain);
+  }
+  // Flag a possible vocative only for direct requests with a known, visible name.
+  // "ミカ、リナ、二人とも来て" can address several people. Never rewrite it.
+  function addressTerm(line,lookup) {
+    const m=/^\s*[「『“]?([^\s、]{1,24})、.+(?:て|で)(?:ね|よ|ください)?[。？！!?…」』]*$/.exec(line);
+    if (!m) return null;
+    const hits=lookup({parts:[m[1]]});
+    return hits.length===1 && hits[0][0].normalize('NFKC')===m[1].normalize('NFKC') ? hits[0] : null;
+  }
+  function addressMoved(left,right,lookup) {
+    if (!lookup || !left.plain.includes('、')) return false;
+    const target=right.plain.split(/\r\n?|\n/);
+    return left.plain.split(/\r\n?|\n/).some((line,i)=>{
+      const term=addressTerm(line,lookup);
+      if (!term) return false;
+      const name=term[1], translated=(target[i]||'').replace(/^\s*[「『“"]?\s*/,'');
+      return translated.includes(name) &&
+        (!translated.startsWith(name) || !/^[\s，、,：:！？!?…～~]/.test(translated.slice(name.length)));
+    });
+  }
+  // A visible-width estimate in half-width units. A cache has neither the
+  // game's font metrics nor the runtime values of variables. Never reflow it.
+  function widthWarning(parsed,limit) {
+    if (!(limit>0)) return '';
+    let current=0, widest=0, line=1, longest=1;
+    for (let i=0;i<parsed.parts.length;i++) {
+      for (const ch of parsed.parts[i]) {
+        if (/[\p{M}\u200b-\u200f\ufeff]/u.test(ch)) continue;
+        current+=ch==='\t'?4:/[\x20-\x7e\uff61-\uff9f]/.test(ch)?1:2;
+      }
+      const token=parsed.controls[i];
+      if (token && (match(symbol,token,0) || /^<sprite\b/i.test(token) || /^[\\\x1b¥￥]I\[/i.test(token))) current+=2;
+      if (token==='%%') current++;
+      if (current>widest) { widest=current; longest=line; }
+      if (token && (/^[\r\n]/.test(token) || /^<br\s*\/?>$/i.test(token) || token==='\\n')) { current=0; line++; }
+    }
+    return widest>limit*2 ? '第 '+longest+' 行约 '+widest/2+' 字，参考上限 '+limit : '';
+  }
+  return {scan,validate,dictionary,missed,numbersChanged,quotesChanged,addressTerm,addressMoved,widthWarning,japanese,resource};
 })();
 if (typeof module!=='undefined') module.exports=GameSyntax;

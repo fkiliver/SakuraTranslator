@@ -88,6 +88,14 @@ namespace SakuraTranslate
         public IEnumerator Translate(ITranslationContext context)
         {
             var source = context.UntranslatedText;
+            // CJK ideographs alone cannot identify a language. Only bypass a literal, opted-in
+            // label. A matching menu never participates in history, script rewriting or conversion.
+            if (_keepOriginal.Count != 0 && _keepOriginal.Contains(source.Trim()))
+            {
+                _dialogue.Begin(source, System.DateTime.UtcNow, observeOnly: true);
+                context.Complete(source);
+                yield break;
+            }
             var timer = Stopwatch.StartNew();
             var format = new GameText(source, _protectGameText, _dict, _fullDictStr);
             if (format.Broken)
@@ -114,11 +122,20 @@ namespace SakuraTranslate
                 var remaining = _timeoutSeconds * 1000 - (int)timer.ElapsedMilliseconds;
                 if (remaining <= 0)
                 {
-                    context.Fail("Sakura: RequestTimeoutSeconds exceeded.");
+                    context.Fail("Sakura: " + ChatRequest.TimeoutMessage);
                     yield break;
                 }
                 var request = new ChatRequest(_endpoint, _apiKey, json, remaining);
-                while (!request.Done) yield return null;
+                while (!request.Done)
+                {
+                    // Bound the entire turn even if the network worker is queued or abort is slow.
+                    if (timer.ElapsedMilliseconds >= _timeoutSeconds * 1000L)
+                    {
+                        context.Fail("Sakura: " + ChatRequest.TimeoutMessage);
+                        yield break;
+                    }
+                    yield return null;
+                }
                 if (request.Error != null)
                 {
                     context.Fail("Sakura: " + request.Error);

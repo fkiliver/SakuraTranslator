@@ -38,7 +38,7 @@ sealed class Translation(string source) : ITranslationContext
     public void Fail(string error, Exception cause) => Fail(error + " " + cause.Message);
 }
 
-record Reply(string? Body, int Status = 200)
+record Reply(string? Body, int Status = 200, bool SendPartialBody = false, bool CloseEarly = false)
 {
     public static Reply Text(string content, string finish_reason = "stop") =>
         new(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content }, finish_reason } } }));
@@ -112,6 +112,13 @@ sealed class TestHost : IDisposable
             requests.Add(new Request(body, headers.GetValueOrDefault("Authorization")));
             if (reply.Body == null)
             {
+                if (reply.SendPartialBody)
+                {
+                    var partial = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                                  "Content-Length: 512\r\nConnection: close\r\n\r\n{\"choices\":[";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(partial), token);
+                }
+                if (reply.CloseEarly) continue;
                 // Intentionally stall until the plugin times out and drops the connection.
                 try { await stream.ReadExactlyAsync(new byte[1], token); }
                 catch (IOException) { }

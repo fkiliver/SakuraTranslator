@@ -7,7 +7,9 @@
 <title>Sakura Translator · 配置助手</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tools.css">
+<link rel="stylesheet" href="term-review.css">
 <script defer src="game-text.js"></script>
+<script defer src="term-review.js"></script>
 <script defer src="ini.js"></script><script defer src="inspection.js"></script>
 <script defer src="model-profile.js"></script>
 <script defer src="app.js"></script><script defer src="tools.js"></script>
@@ -92,6 +94,12 @@
         </div>
         <p class="hint">Sakura 2 和 GalTransl 3 / 4 可带入已完成的上文。填 0 关闭。智能剧情会保留旁白、跳过菜单，遇章节标记清空。单并发能等到紧邻的上一句。</p>
         <label class="toggle"><span>保护游戏文本<small>保留反引号、嵌套调用、符号、标签和换行。纯代码不请求模型。</small></span><input id="ProtectGameText" type="checkbox" checked></label>
+        <details class="menuRules">
+          <summary>保留已汉化的菜单原文</summary>
+          <p class="hint">每行一条，完整匹配才会跳过模型、词表和繁简转换。清空即关闭。已缓存的译文请到「译文校对」处理。</p>
+          <label>保留原文清单<textarea id="keepLabels" rows="4" placeholder="开始游戏&#10;玩法说明" spellcheck="false"></textarea></label>
+          <button id="menuExamples" type="button">追加常用简中菜单</button>
+        </details>
         <label class="toggle"><span>异常时重试一次<small>适用于截断或游戏文本校验失败，最多额外请求一次</small></span><input id="FixDegeneration" type="checkbox" checked></label>
         <label class="toggle">缩短请求延迟至 0.1 秒<input id="EnableShortDelay" type="checkbox"></label>
         <label class="toggle">关闭 XUnity 频率检查<input id="DisableSpamChecks" type="checkbox"></label>
@@ -99,7 +107,8 @@
       </div>
       <div id="terms" class="pane" hidden>
         <label>词条发送方式<select id="DictMode"><option value="None">关闭</option><option value="MatchOriginalText">仅匹配原文的词条</option><option value="Full">完整术语表</option></select></label>
-        <div class="actions term-actions"><button type="button" id="readTerms">导入词表</button><button type="button" id="writeTerms">导出词表</button></div>
+        <div class="actions term-actions"><button type="button" id="readTerms" title="导入并替换当前词表">导入词表</button><button type="button" id="mergeTerms">合并词表</button><button type="button" id="writeTerms">导出词表</button></div>
+        <input type="file" id="mergeFile" accept=".json" hidden>
         <input type="file" id="termFile" accept=".json" hidden>
         <div id="rows"></div>
         <button type="button" id="add">＋ 添加词条</button>
@@ -127,9 +136,10 @@
   <div id="proofTable" class="card" hidden>
     <input type="file" id="patchInput" accept=".txt" hidden>
     <div class="row toolHead"><div><h2 id="cacheTitle"></h2><p id="cacheSummary"></p></div>
-    <div class="actions"><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
-      <select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="edited">已修改</option><option value="error">格式错误</option></select>
+    <div class="actions"><button id="discoverTerms">提取专名</button><input id="cacheSearch" type="search" aria-label="搜索原文或译文" placeholder="搜索原文或译文">
+      <select id="lineLimit" aria-label="每行参考宽度" title="设置可见文字的参考宽度"><option value="0">行宽不限</option><option value="12">每行 12 字</option><option value="18">每行 18 字</option><option value="24">每行 24 字</option><option value="32">每行 32 字</option><option value="40">每行 40 字</option></select><select id="cacheFilter" aria-label="校对筛选"><option value="all">全部文本</option><option value="alert">需复核</option><option value="edited">已修改</option><option value="error">格式错误</option><option value="number">数字或百分比变化</option><option value="quotes">对白引号变化</option><option value="address">句首称呼需核对</option><option value="width" disabled>超出参考行宽</option></select>
     </div></div>
+    <p id="widthNote" hidden>按全角字估算，两个半角计一字。动态变量和字号不计入，原有换行保持不变。</p>
     <div class="proofRow labels"><span>行号</span><span>日文原文</span><span>中文译文</span><span>操作</span></div>
     <div id="cacheRows"></div>
     <div class="row pager"><p id="cacheRange"></p><button id="importPatch" title="只合并原文相同且格式正常的旧补丁，保留本次手工修改">合并旧补丁</button><div class="actions"><button id="cachePrev" aria-label="上一页">←</button><button id="cacheNext" aria-label="下一页">→</button></div></div>

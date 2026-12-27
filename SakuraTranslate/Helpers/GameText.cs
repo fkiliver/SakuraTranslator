@@ -134,6 +134,7 @@ namespace SakuraTranslate.Helpers
         {
             masked = output;
             if (!Protected) return true;
+            output = TranslationHelper.RestoreQuotes(Request, output);
             if (Broken || !SameShape(Request, _expected, ref output)) return false;
             masked = output;
             if (_mapped.Count == 0) return true;

@@ -49,7 +49,16 @@
   let rows = [], page = 0, skipped = 0, demo = false, unsaved = false;
   let changed = 0, alerts = 0, blocked = 0;
   const size = 25;
-  let dictionary = '', lookup, termError = '';
+  let dictionary = '', lookup, termError = '', lineLimit=0;
+  $('lineLimit').onchange=()=>{
+    lineLimit=Number($('lineLimit').value);
+    $('cacheFilter').querySelector('[value=width]').disabled=!lineLimit;
+    if (!lineLimit && $('cacheFilter').value==='width') $('cacheFilter').value='all';
+    $('widthNote').hidden=!lineLimit;
+    for (const row of rows) check(row);
+    page=0;
+    render();
+  };
   function refreshDictionary() {
     let raw = '';
     termError = '';
@@ -84,7 +93,7 @@
   }
   function check(row) {
     if (row.audit) count(row,-1);
-    row.audit = Inspection.audit(row.source,row.text,lookup);
+    row.audit = Inspection.audit(row.source,row.text,lookup,lineLimit);
     row.modified = row.original !== row.text;
     count(row,1);
   }
@@ -120,7 +129,10 @@
     const selected = rows.filter(row => {
       const {errors,hints} = row.audit;
       if (filter === 'alert' && !errors.length && !hints.length || filter === 'edited' && !row.modified ||
-          filter === 'error' && !errors.length) return false;
+          filter === 'error' && !errors.length || filter === 'number' && !hints.includes('数字或百分比变化') ||
+          filter === 'quotes' && !hints.includes('对白引号变化') ||
+          filter === 'address' && !hints.includes('句首称呼需核对') ||
+          filter === 'width' && !hints.some(h=>h.startsWith('超出参考行宽'))) return false;
       return !search || row.source.toLowerCase().includes(search) || row.text.toLowerCase().includes(search);
     });
     page = Math.min(page,Math.max(0,Math.ceil(selected.length / size)-1));
@@ -190,12 +202,32 @@
       notice('已合并 ' + plan.changes.length + ' 条。可逐条还原。请保留旧补丁备份。');
     } catch (e) { notice('合并失败。' + e.message); }
   };
+  $('discoverTerms').onclick = async () => {
+    const current=()=>JSON.parse(glossaryJson() || '{}');
+    const source=rows;
+    try {
+      await TermReview.open(source,current,additions=>{
+        if (source!==rows || active!=='proof') throw Error('当前文件已变化，请重新提取。');
+        const enable=!Object.keys(current()).length && $('DictMode').value==='None';
+        for (const [key,value] of Object.entries(additions)) addTerm(key,...GameSyntax.validate(key,value));
+        if (enable) $('DictMode').value='MatchOriginalText';
+        update();
+        refreshDictionary();
+        const enabled=$('DictMode').value!=='None';
+        notice('已加入 '+Object.keys(additions).length+' 个专名。'+
+          (enabled?'请在翻译配置助手导出 INI 或词表。':'术语发送仍关闭，请在配置助手的术语表中选择发送方式。'));
+      },'当前缓存');
+    } catch (error) { notice('请先检查配置助手中的词表。'+error.message); }
+  };
   $('cacheSample').onclick = () => loadCache([
     '「いらっしゃい、{{A}}さん！」=「欢迎，{{A}}！」',
     '魔法書を{0}冊買いますか？=购买魔法书吗？',
     '小さな鍵=小さな钥匙',
     '店主\\nまた来てね。=店主\\n下次再来。',
-    '<color\\=#79afde>月の光</color>=<color\\=#79afde>月光</color>'
+    '<color\\=#79afde>月の光</color>=<color\\=#79afde>月光</color>',
+    'ミカ「この本は？」=美嘉「这本书呢？」',
+    'ﾐｶ「また来るね！」=米卡「我还会再来！」',
+    '星乃「一緒に行こう」=星乃「一起去吧」'
   ].join('\n'),true);
   $('cacheSave').onclick = () => {
     try {
@@ -229,7 +261,9 @@
     $('logIntro').hidden = true;
     $('logResult').hidden = false;
     $('logSave').disabled = false;
-    $('logTitle').textContent = (sample ? '示例日志' : '当前日志') + ' · ' + findings.length + ' 类已知问题';
+    const problems=findings.filter(item=>item.level!=='info').length;
+    $('logTitle').textContent = (sample ? '示例日志' : '当前日志') + ' · ' + problems + ' 类已知问题' +
+      (findings.length>problems?' · '+(findings.length-problems)+' 条提示':'');
     $('evidence').replaceChildren();
     for (const [name,value] of [['XUnity 相关记录',xunity ? '已发现' : '未发现'],
       ['Sakura 相关记录',sakura ? '已发现' : '未发现'],['成功请求的调试记录',success+' 条']]) {
@@ -241,7 +275,7 @@
     $('findings').replaceChildren();
     for (const item of findings)
       finding(item.title,item.tip,item.count+' 次 · 最近在第 '+item.line+' 行');
-    if (!findings.length) {
+    if (!problems) {
       if (!xunity && !sakura) finding('未发现相关记录','检查日志是否来自本次游戏启动，并核对加载器是否与游戏位数和运行环境匹配。');
       else if (!sakura) finding('先确认插件是否加载','查看 XUnity 面板里是否有 Sakura Translator。核对 DLL 目录和 [Service] 下的 Endpoint。');
       else if (success) finding('模型已有成功请求','若游戏仍未显示译文，请检查缓存、人工翻译文件和字体。可切换到译文校对查看缓存。');

@@ -9,6 +9,8 @@ button:disabled{opacity:.48;cursor:default}
 .round{display:grid;place-items:center;width:58px;height:58px;background:#ffeff2;border-radius:18px;color:var(--accent);margin:0 auto 20px}
 .round svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .toolHead,.pager{padding:20px 26px;gap:14px;flex-wrap:wrap}
+.toolHead .actions{flex-wrap:wrap}
+#widthNote{margin:0;padding:0 26px 14px;color:var(--muted);font-size:13px}
 .toolHead p,.pager p,.privacy{font-size:13px;color:var(--muted)}
 .toolHead input,.toolHead select{width:auto;min-width:0;margin:0;font-size:14px;height:40px}
 .proofRow{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.12fr) 58px;align-items:center;gap:20px;padding:13px 26px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
@@ -41,7 +43,9 @@ button:disabled{opacity:.48;cursor:default}
   #modes{gap:8px;justify-content:space-around}
   .start{padding:30px 18px}.start h2{font-size:18px}
   .toolHead,.pager,#findings article,.privacy{padding:15px}
-  .toolHead .actions{width:100%}.toolHead input{flex:1}
+  .toolHead .actions{width:100%;gap:8px}.toolHead input{flex:1 1 100%}
+  .toolHead select{flex:1 1 44%;max-width:calc(55% - 8px)}
+  #widthNote{padding:0 15px 12px}
   .pager .actions{width:auto}
   .proofRow.labels{display:none}
   #cacheRows{border-top:1px solid var(--line)}

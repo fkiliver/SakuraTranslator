@@ -19,6 +19,28 @@
             return written > 0 ? new string(result, 0, written) : text;
         }
 
+        private static readonly char[] DialogueMarks = "「」『』“”\"".ToCharArray();
+
+        // Operate on masked text only. A single opening or closing quotation mark
+        // is enough evidence for a simple, complete Japanese dialogue envelope.
+        internal static string RestoreQuotes(string source, string target)
+        {
+            string line = source.Trim();
+            if (line.Length < 3 || !(line[0] == '「' && line[line.Length - 1] == '」' ||
+                line[0] == '『' && line[line.Length - 1] == '』') || GameSyntax.LineBreak.IsMatch(line) ||
+                line.IndexOfAny(DialogueMarks, 1, line.Length - 2) >= 0) return target;
+            string value = target.Trim();
+            if (value.Length < 2 || GameSyntax.LineBreak.IsMatch(value)) return target;
+            bool left = "「『“\"".IndexOf(value[0]) >= 0, right = "」』”\"".IndexOf(value[value.Length - 1]) >= 0;
+            if (!left && !right || value[0] == line[0] && value[value.Length - 1] == line[line.Length - 1]) return target;
+            int start = left ? 1 : 0;
+            string inner = value.Substring(start, value.Length - start - (right ? 1 : 0));
+            if (inner.Trim().Length == 0 || inner.IndexOfAny(DialogueMarks) >= 0) return target;
+            int leading = target.Length - target.TrimStart().Length;
+            return target.Substring(0, leading) + line[0] + inner + line[line.Length - 1] +
+                target.Substring(leading + value.Length);
+        }
+
         public static string FixTranslationEnd(string original, string translation)
         {
             if (translation.EndsWith("。") && !original.EndsWith("。"))
