@@ -43,7 +43,7 @@ const GameReview = (() => {
       const current = ++revision;
       try {
         const text = Ini.decode(await file.arrayBuffer());
-        if (current === revision && mode === active) load(text,false);
+        if (current === revision && mode === active) load(text);
       } catch (e) {
         if (current === revision && mode === active)
           notice(e instanceof TypeError ? '无法解码文件。请使用 UTF-8 或带 BOM 的 UTF-16。' : e.message);
@@ -51,7 +51,7 @@ const GameReview = (() => {
     };
   }
 
-  let rows = [], page = 0, skipped = 0, demo = false, unsaved = false;
+  let rows = [], page = 0, skipped = 0, unsaved = false;
   let project=null, tracked=false, checkedCount=0, conflicts=0, orphans=0;
   function commitRows(list,exported=false) {
     if (tracked) project.mark(list,false,exported);
@@ -138,14 +138,13 @@ const GameReview = (() => {
     for (const row of rows) check(row);
     if (rows.length) { page = 0; render();commitRows([]); }
   }
-  function loadCache(text,sample,gameName='',binding=null) {
+  function loadCache(text,gameName='',binding=null) {
     const parsed = Inspection.parseCache(text);
     if (project?.pending()) { notice('请先保存当前工程，再打开其他缓存。');return; }
     if (unsaved && !tracked && !confirm('还有未导出的校对内容。确定换文件吗？')) return;
     if (gameName) switchMode('proof');
     rows = parsed.rows;
     skipped = parsed.skipped;
-    demo = sample;
     unsaved = false;
     page = changed = alerts = blocked = 0;
     for (const row of rows) check(row);
@@ -154,7 +153,7 @@ const GameReview = (() => {
     $('cacheFilter').value = 'all';
     $('proofIntro').hidden = true;
     $('proofTable').hidden = false;
-    $('cacheTitle').textContent = sample ? '示例 · 魔法书店' : gameName ? gameName+' · 译文缓存' : '本地译文';
+    $('cacheTitle').textContent = gameName ? gameName+' · 译文缓存' : '本地译文';
     notice(termError);
     render();
   }
@@ -328,23 +327,12 @@ const GameReview = (() => {
       },'当前缓存');
     } catch (error) { notice('请先检查配置助手中的词表。'+error.message); }
   };
-  $('cacheSample').onclick = () => loadCache([
-    '「いらっしゃい、{{A}}さん！」=「欢迎，{{A}}！」',
-    '魔法書を{0}冊買いますか？=购买魔法书吗？',
-    '小さな鍵=小さな钥匙',
-    '店主\\nまた来てね。=店主\\n下次再来。',
-    '<color\\=#79afde>月の光</color>=<color\\=#79afde>月光</color>',
-    'ミカ「この本は？」=美嘉「这本书呢？」',
-    'ﾐｶ「また来るね！」=米卡「我还会再来！」',
-    '星乃「一緒に行こう」=星乃「一起去吧」'
-  ].join('\n'),true);
   $('cacheSave').onclick = () => {
     try {
-      download(demo ? 'SakuraCorrections.example.txt' : 'SakuraCorrections.txt', Inspection.exportPatch(rows));
+      download('SakuraCorrections.txt', Inspection.exportPatch(rows));
       commitRows([],true);
       unsaved = false;
-      notice(demo ? '这是示例补丁，无需放进游戏目录。' :
-        '已导出 '+changed+' 条修改。先备份已有补丁，再把新文件放在游戏翻译缓存旁边。');
+      notice('已导出 '+changed+' 条修改。先备份已有补丁，再把新文件放在游戏翻译缓存旁边。');
     } catch (error) { notice(error.message); }
   };
   window.addEventListener('beforeunload',event => {
@@ -364,7 +352,7 @@ const GameReview = (() => {
     card.append(heading,p);
     $('findings').append(card);
   }
-  function loadLog(text,sample) {
+  function loadLog(text) {
     diagnostics = Inspection.diagnose(text);
     const {xunity,sakura,success,findings} = diagnostics;
     notice('');
@@ -372,7 +360,7 @@ const GameReview = (() => {
     $('logResult').hidden = false;
     $('logSave').disabled = false;
     const problems=findings.filter(item=>item.level!=='info').length;
-    $('logTitle').textContent = (sample ? '示例日志' : '当前日志') + ' · ' + problems + ' 类已知问题' +
+    $('logTitle').textContent = '当前日志 · ' + problems + ' 类已知问题' +
       (findings.length>problems?' · '+(findings.length-problems)+' 条提示':'');
     $('evidence').replaceChildren();
     for (const [name,value] of [['XUnity 相关记录',xunity ? '已发现' : '未发现'],
@@ -393,14 +381,6 @@ const GameReview = (() => {
     }
   }
   bindFile('logInput',['logOpen','chooseLog'],'logs',loadLog);
-  $('logSample').onclick = () => loadLog([
-    '[Info : XUnity.AutoTranslator] Loaded Sakura Translator',
-    'Sakura: HTTP 401. Check Endpoint, ApiModel and UseApiKey.',
-    'Sakura: Request timed out. Check the model server or RequestTimeoutSeconds.',
-    'Sakura: HTTP 401. Check Endpoint, ApiModel and UseApiKey.',
-    'Sakura: GalTranslV3, 14 -> 11 chars, 210 ms, retries=0',
-    'Sakura: Game text mismatch. Check placeholders, rich text tags and line breaks.'
-  ].join('\n'),true);
   $('logSave').onclick = () => {
     download('Sakura-diagnostics.txt',Inspection.summary(diagnostics));
     notice('已导出问题类别、次数、行号和排查建议，不含原始日志。');
@@ -423,10 +403,10 @@ const GameReview = (() => {
     },
     open(kind,doc) {
       if (kind==='cache') {
-        loadCache(doc.text,false,doc.game,doc.binding);
+        loadCache(doc.text,doc.game,doc.binding);
       } else {
         switchMode('logs');
-        loadLog(doc.text,false);
+        loadLog(doc.text);
         $('logTitle').textContent=doc.game+' · '+$('logTitle').textContent;
       }
     }

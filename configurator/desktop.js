@@ -113,7 +113,7 @@
         throw Error('请在模型接口页填写临时测试密钥。助手不会读取游戏使用的环境变量。');
       if (Ini.endpointHint(args.endpoint,args.protocol)) throw Error('请核对上游地址和协议。');
       for (const name of buttons) $(name).disabled=true;
-      for (const name of ['probeResult','gameProbe']) info(name,listing?'正在读取模型列表…':'正在请求示例译文…');
+      for (const name of ['probeResult','gameProbe']) info(name,listing?'正在读取模型列表…':'正在测试翻译接口…');
       const res=await call(listing?'models':'test',args);
       if (id!==epoch) return;
       if (listing) {

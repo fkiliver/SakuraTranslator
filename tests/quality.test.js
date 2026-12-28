@@ -165,7 +165,7 @@ test('a damaged translation can never suggest a spelling and user choices merge 
 
 test('documented merge keeps the existing name and skips ambiguous spellings', () => {
   const base = require('../docs/story-terms.json');
-  const plan = review.planMerge(base, require('../docs/examples/extra-terms.json'));
+  const plan = review.planMerge(base, require('./fixtures/extra-terms.json'));
   assert.deepEqual([plan.additions, plan.same, plan.conflicts], [2, 1, 1]);
   assert.deepEqual(plan.ambiguous, ['ｼﾛ / シロ']);
   const merged = review.combine(base, plan.items.filter(item => !item.before));
@@ -178,7 +178,7 @@ test('documented merge keeps the existing name and skips ambiguous spellings', (
 test('the cache example has five hints and one control to repair in the editor', () => {
   const inspection = require('../configurator/inspection.js');
   const dictionary = syntax.dictionary(require('../docs/story-terms.json'));
-  const file = require('node:path').join(__dirname, '../docs/examples/review-cache.txt');
+  const file = require('node:path').join(__dirname, './fixtures/review-cache.txt');
   const { rows } = inspection.parseCache(require('node:fs').readFileSync(file, 'utf8'));
   const checks = rows.map(({ source, text }) => inspection.audit(source, text, dictionary, 12));
   assert.equal(rows.length, 10);
