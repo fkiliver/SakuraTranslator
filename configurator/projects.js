@@ -156,7 +156,7 @@ const ProjectShelf = (() => {
             <div id="pcList" role="rowgroup"></div>
           </div>
           <div id="pcEmpty" hidden><div id="pcArt"></div><h2></h2><p></p>
-            <div class="pcTools"><button id="pcGetStarted" class="primary">扫描游戏库</button><button id="pcExample">${rpg?'查看翻译示例':'打开校对示例'}</button></div></div>
+            <div class="pcTools"><button id="pcGetStarted" class="primary">扫描游戏库</button></div></div>
           <div class="pcTools pcCount"><span id="pcCount"></span><button id="pcMore" hidden>显示更多</button></div>
         </section>
         <aside id="pcEditor" hidden>
@@ -326,7 +326,6 @@ const ProjectShelf = (() => {
       $('pcEmpty').querySelector('p').textContent=items.length?'试试更改关键词或筛选条件。':
         '选择存放游戏的文件夹，自动识别'+(rpg?' RPG Maker 和 MTool':' Unity')+' 游戏。扫描不会启动游戏或修改文件。';
       $('pcGetStarted').textContent=items.length?'清除筛选':'扫描游戏库';
-      $('pcExample').hidden=!!items.length;
       $('pcCount').textContent='共 '+count(result.length)+' 个工程'+(drafts.size?' · '+drafts.size+' 份信息未保存':'');
       $('pcMore').hidden=result.length<=limit;
     }
@@ -409,11 +408,6 @@ const ProjectShelf = (() => {
     };
     $('pcSingle').onclick=()=>{shell.game();$(rpg?'pickGame':'selectGame').click();};
     $('pcGetStarted').onclick=()=>{if (items.length){resetFilter();draw();} else $('pcScan').click();};
-    $('pcExample').onclick=()=>{
-      if (rpg) shell.game();
-      else document.querySelector('[data-mode=proof]').click();
-      $(rpg?'demo':'cacheSample').click();
-    };
     $('projectOpen').onclick=$('pcOpen').onclick=$('pcReload').onclick=()=>open();
     $('pcEdit').onclick=()=>open(true);
     document.addEventListener('keydown',e=>{
