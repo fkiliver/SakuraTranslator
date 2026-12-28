@@ -1,8 +1,8 @@
-# 游戏翻译助手的 Unity 离线依赖
+# Sakura Studio 的 Unity 离线依赖
 
-[v0.10.0 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.0/SakuraStudio-v0.10.0-win-x64.zip)已配齐下列六份原始 ZIP。保留完整目录即可在接入时进行本地校验。游戏实际翻译仍需连接你自己的模型服务。
+[v0.10.2 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-win-x64.zip)已配齐下列六份原始 ZIP。保留完整目录即可在接入时进行本地校验。游戏实际翻译仍需连接你自己的模型服务。
 
-若使用单文件版，在助手 EXE 旁新建 `packages` 文件夹。按安装预览中列出的版本，下载对应 ZIP 并保留原名。全新安装需要一份匹配运行环境与位数的加载器包，以及一份匹配运行环境的 XUnity 包。识别到已有组件时可能只需其中一份，或无需下载。Sakura 插件已内置。
+若使用单文件版，在桌面程序所在目录新建 `packages` 文件夹。按安装预览中列出的版本，下载对应 ZIP 并保留原名。全新安装需要一份匹配运行环境与位数的加载器包，以及一份匹配运行环境的 XUnity 包。识别到已有组件时可能只需其中一份，或无需下载。Sakura 插件已内置。
 
 | 游戏 | 选择 BepInEx | 选择 XUnity |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ SHA-256　`95e242dc842f09ef1fda87c2d3092fcae5e79141c030f32b7a1fb570065865d7`
 
 SHA-256　`0f3419c7c68bb0aa664bb594efeae15ad7c557e912f9d079f59d184282e7af6d`
 
-可在助手目录用 PowerShell 逐一核对。助手在准备安装时也会自动校验。
+可在桌面程序所在目录用 PowerShell 逐一核对。Sakura Studio 在准备安装时也会自动校验。
 
 ```powershell
 Get-ChildItem -LiteralPath .\packages -File -Filter *.zip | Get-FileHash -Algorithm SHA256

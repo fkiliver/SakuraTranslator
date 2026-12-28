@@ -1,8 +1,8 @@
-# 游戏翻译助手
+# Sakura Studio
 
-**v0.10.1 · Windows x64**　[完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-win-x64.zip) · [单文件版](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-win-x64.exe) · [分步教程](https://github.com/fkiliver/SakuraTranslator/wiki)
+**v0.10.2 · Windows x64**　[完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-win-x64.zip) · [单文件版](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-win-x64.exe) · [分步教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
-解压整个目录，双击 **游戏翻译助手.exe**。打开后直接进入工程库。RPG Maker、MTool 和 Unity 使用同一个窗口，工程切换位于左上角，模型入口在右上角。无需安装 Python、开启本机网页或启动另一个助手。离线包请保留同层的 `packages` 文件夹。
+解压完整包后，双击 **Sakura Studio.exe** 进入工程库。RPG Maker、MTool 和 Unity 使用同一个窗口，工程切换位于左上角，模型入口在右上角。无需安装 Python、打开浏览器或另启程序。离线安装 Unity 依赖时请保留 `packages` 文件夹。
 
 ## 打开工程并连接模型
 
@@ -53,11 +53,11 @@
 
 ## RPG Maker 与 MTool
 
-打开 MV / MZ 或 MTool 工程后，**翻译校对** 页面会自动切换到游戏文本模式。文字提取、旧译复用、模型翻译与导出仍在同一个窗口里完成。目录打开的游戏可自动续译，单独打开的 JSON 则需手动另存进度。完整操作见配套仓库的[原生提取与旧译复用](https://github.com/fkiliver/RPGMaker_LLM_Translator/blob/v0.10.1/docs/game-setup.md)。
+打开 MV / MZ 或 MTool 工程后，**翻译校对** 页面会自动切换到游戏文本模式。文字提取、旧译复用、模型翻译与导出仍在同一个窗口里完成。目录打开的游戏可自动续译，单独打开的 JSON 则需手动另存进度。完整操作见配套仓库的[原生提取与旧译复用](https://github.com/fkiliver/RPGMaker_LLM_Translator/blob/v0.10.2/docs/game-setup.md)。
 
 ## 从源码运行与构建
 
-[下载双仓源码包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-source.zip)，解压后可保留现成的目录名和相对位置。GitHub 自动生成的单仓源码包只包含其中一个项目。将 `RPGMaker_LLM_Translator` 和 `SakuraTranslator` 并排放置，双击任一仓库的 `start.cmd`。Windows 上首次启动需要 Python 3.12 或 uv，会在 RPG 仓库创建 `.venv-studio` 并安装依赖。若 Unity 源码不在相邻目录，可在运行 RPG 仓库入口前设置 `SAKURA_TRANSLATOR_ROOT`。
+[下载双仓源码包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-source.zip)，解压后可保留现成的目录名和相对位置。GitHub 自动生成的单仓源码包只包含其中一个项目。将 `RPGMaker_LLM_Translator` 和 `SakuraTranslator` 并排放置，双击任一仓库的 `start.cmd`。Windows 上首次启动需要 Python 3.12 或 uv，会在 RPG 仓库创建 `.venv-studio` 并安装依赖。若 Unity 源码不在相邻目录，可在运行 RPG 仓库入口前设置 `SAKURA_TRANSLATOR_ROOT`。
 
 需要安装 Unity 插件或打包时，先在 SakuraTranslator 仓库用 .NET 10 SDK 构建插件。
 
@@ -79,6 +79,6 @@ $python = ".\.venv-studio\Scripts\python.exe"
 
 `--verify` 使用隔离的临时工程。`--verify-bridge` 另在回环地址验证一次本机 API，使用锁定词条，不需要模型服务。`-Verify` 在打包后执行后者。启动实际窗口用 `python studio_main.py`，可在末尾附一个游戏目录、EXE、JSON 或 TXT 路径。
 
-`-UnityRoot` 可以指定 Unity 源码目录。`-Packages` 接收含六份固定版本原始 ZIP 的文件夹，校验大小和 SHA-256 后再复制。请使用新输出目录。打包只包含一套桌面界面、两个引擎核心、配套 DLL 和运行依赖。Qt 及第三方许可文本在输出目录的 `licenses` 下。
+`-UnityRoot` 可以指定 Unity 源码目录。`-Packages` 接收含六份固定版本原始 ZIP 的文件夹，校验大小和 SHA-256 后再复制。请使用新输出目录。构建完成后，双击输出目录中的 **Sakura Studio.exe**。打包只包含一套桌面界面、两个引擎核心、配套 DLL 和运行依赖。Qt 及第三方许可文本在输出目录的 `licenses` 下。
 
 旧版网页工作台、独立助手和命令行仍可按各自文档使用。新入口不会自动切换到这些旧界面。
