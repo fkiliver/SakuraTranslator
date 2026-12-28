@@ -1,10 +1,12 @@
-# SakuraTranslator
+# Sakura Studio
 
-翻译 Unity 游戏中的日文对白。XUnity.AutoTranslator 提取可见文本，配套插件在游戏中请求翻译。工作台可以读取翻译缓存，找出同名异译，并把审核过的专名和剧情记忆交给 Mono 或 IL2CPP 插件。
+翻译 **Unity** 游戏中的日文对白。XUnity.AutoTranslator 提取可见文本，SakuraTranslator 插件在游戏中请求翻译。Sakura Studio 可以读取翻译缓存，找出同名异译，并把审核过的专名和剧情记忆交给 Mono 或 IL2CPP 插件。
 
-**[下载游戏翻译助手 v0.10.1 · Windows x64 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-win-x64.zip)**　·　[单文件 EXE](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-win-x64.exe)　·　[Release 与校验值](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.10.1)　·　[Wiki 教程](https://github.com/fkiliver/SakuraTranslator/wiki)
+**[下载 Sakura Studio v0.10.2 · Windows x64 完整包](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-win-x64.zip)**　·　[单文件 EXE](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-win-x64.exe)　·　[Release 与校验值](https://github.com/fkiliver/SakuraTranslator/releases/tag/v0.10.2)　·　[Wiki 教程](https://github.com/fkiliver/SakuraTranslator/wiki)
 
-两个仓库提供同一款桌面程序，下载一份即可。完整解压到新目录，双击 **游戏翻译助手.exe**。保留 `packages` 可离线安装随包提供的 Unity 依赖。模型服务需另备。升级前请备份原工程、词表和译文。
+两个仓库提供同一款桌面程序，下载一份即可。将完整包解压到新目录，双击 **Sakura Studio.exe**。保留同级的 `packages` 文件夹可离线安装 Unity 依赖。模型服务需另备。升级前请备份原工程、词表和译文。
+
+升级时请将旧快捷方式指向新目录中的 **Sakura Studio.exe**。工程库和默认模型预设仍从原位置读取。
 
 ## 使用智能助手
 
@@ -53,9 +55,9 @@
 
 | 游戏环境 | 下载 | 目标目录 |
 | --- | --- | --- |
-| Mono + BepInEx | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraTranslate.dll) | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
-| IL2CPP + BepInEx | [SakuraTranslate_IL2CPP.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraTranslate_IL2CPP.dll)，改名为 `SakuraTranslate.dll` | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
-| Mono + 已有 ReiPatcher | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraTranslate.dll) | `游戏名_Data/Managed/Translators/` |
+| Mono + BepInEx | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraTranslate.dll) | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
+| IL2CPP + BepInEx | [SakuraTranslate_IL2CPP.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraTranslate_IL2CPP.dll)，改名为 `SakuraTranslate.dll` | `BepInEx/plugins/XUnity.AutoTranslator/Translators/` |
+| Mono + 已有 ReiPatcher | [SakuraTranslate.dll](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraTranslate.dll) | `游戏名_Data/Managed/Translators/` |
 
 [手动安装 XUnity](https://github.com/fkiliver/SakuraTranslator/wiki/XUnity.AutoTranslator安装教程) · [配置和升级步骤](https://github.com/fkiliver/SakuraTranslator/wiki/部署流程)
 
@@ -134,7 +136,7 @@ Debug=False
 
 ## 构建与回归测试
 
-[下载配套双仓源码](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.1/SakuraStudio-v0.10.1-source.zip)，解压后双击任一仓库的 `start.cmd`。首次启动需要 Python 3.12 或 uv。只从 GitHub 的自动源码包取得一个仓库时，请再取 [RPGMaker_LLM_Translator v0.10.1](https://github.com/fkiliver/RPGMaker_LLM_Translator/tree/v0.10.1) 并将两个目录并排放置。详见[桌面版构建步骤](docs/studio.md#从源码运行与构建)。
+[下载配套双仓源码](https://github.com/fkiliver/SakuraTranslator/releases/download/v0.10.2/SakuraStudio-v0.10.2-source.zip)，解压后双击任一仓库的 `start.cmd`。首次启动需要 Python 3.12 或 uv。只从 GitHub 的自动源码包取得一个仓库时，请再取 [RPGMaker_LLM_Translator v0.10.2](https://github.com/fkiliver/RPGMaker_LLM_Translator/tree/v0.10.2) 并将两个目录并排放置。详见[桌面版构建步骤](docs/studio.md#从源码运行与构建)。
 
 在源码仓库根目录使用 .NET 10 SDK 和 Node.js 24 运行以下命令。编译基线为 XUnity 5.4.4。使用成品插件和桌面工作台无需安装这些开发工具。
 

@@ -1,6 +1,6 @@
 # Unity 翻译工程
 
-[游戏翻译助手 v0.10.1](studio.md) 在同一窗口管理 RPG Maker、MTool 与 Unity 工程。两款独立工具写入的旧工程会从原位置读取。
+[Sakura Studio v0.10.2](studio.md) 在同一窗口管理 RPG Maker、MTool 与 Unity 工程。两款独立工具写入的旧工程会从原位置读取。
 
 ## 从游戏库建立工程
 
